@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>管理中心 · 碰个局</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/ui.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><canvas id="logo" width="96" height="96"></canvas>碰个局<span></span><b>管理中心</b></div>
+  <div class="access"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8.5 12l2.5 2.5 5-5"/></svg><span id="access">云端只读</span></div>
+</div></header>
+<main class="wrap">
+<section class="top">
+  <h1 id="title">全站概览</h1>
+  <div id="scope-box" hidden>
+    <select id="scope" aria-label="运营统计范围">
+      <option value="live">排除测试账号</option><option value="normal">仅正常账号</option><option value="all">全部账号</option>
+    </select>
+    <span id="scope-note"></span>
+    <button class="link" id="jump">玩家列表 ↓</button>
+  </div>
+  <time id="sync"></time>
+  <button id="refresh"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6 M20 11a8.5 8.5 0 1 0-2 7"/></svg>刷新数据</button>
+</section>
+<div id="overview">
+<section class="cards">
+  <div><span>注册账号</span><strong id="users">—</strong><svg viewBox="0 0 32 32"><circle cx="12" cy="10" r="5"/><path d="M3 26c0-11 18-11 18 0Z M21 6q8 4 0 9 M24 19q6 1 5 7h-4"/></svg></div>
+  <div><span>有战绩的账号</span><strong id="active">—</strong><svg viewBox="0 0 32 32"><path d="M8 4h16v7q0 10-8 10T8 11Z M8 8H3q0 9 6 9m15-9h5q0 9-6 9m-7 4v6m-6 1h12"/></svg></div>
+  <div><span>无机器人局</span><strong id="friends">—</strong><svg viewBox="0 0 32 32"><g transform="rotate(12 16 16)"><rect x="7" y="4" width="18" height="24" rx="4"/><path d="m16 10 4 6-4 6-4-6Z"/></g></svg></div>
+  <div><span>陪练局</span><strong id="practice">—</strong><svg viewBox="0 0 32 32"><rect x="5" y="9" width="22" height="18" rx="5"/><path d="M16 9V4m-3 0h6M2 16v5m28-5v5M11 16v2m10-2v2m-8 4h6"/></svg></div>
+</section>
+<section class="panel analytics" id="analytics" hidden>
+  <section>
+    <div class="line"><h2 title="当日有结算的账号，按 UID 去重">每日活跃账号</h2><span>近 7 天 · 北京时间</span></div>
+    <div id="daily" role="group" aria-label="当日有结算的账号，按 UID 去重。选择日期查看局数和人次"></div>
+    <p id="day" aria-live="polite"></p>
+  </section>
+  <section>
+    <div class="line"><h2>游戏热度</h2><span id="participations"></span></div>
+    <div class="scroll"><table aria-label="按累计结算局数排序的游戏热度">
+      <thead><tr><th>游戏</th><th>总局数</th><th class="key friends">无机器人</th><th class="key practice">陪练</th><th>账号数</th><th>参与人次</th></tr></thead>
+      <tbody id="heat"></tbody>
+    </table></div>
+  </section>
+</section>
+</div>
+<section class="panel runtime" id="runtime" aria-labelledby="runtime-title">
+  <div class="runtime-head">
+    <h2 id="runtime-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h5l4-9 4 18 4-9h5"/></svg>服务器状态</h2>
+    <span id="health" class="flag" role="status">正在读取</span>
+    <span id="since"></span>
+    <button id="toggle-runtime" aria-controls="runtime-details" aria-expanded="true">
+      <span>收起详情</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+    </button>
+  </div>
+  <dl class="metrics" id="metrics" hidden>
+    <div><dt>在线连接</dt><dd><b id="online">—</b><small>含大厅，不含机器人</small></dd></div>
+    <div><dt>在线房间</dt><dd><b id="rooms">—</b><small id="playing"></small></dd></div>
+    <div><dt>主线程延迟 P95</dt><dd><b id="delay">—</b><small>近 60 秒，不含网络</small></dd></div>
+    <div><dt>常驻内存</dt><dd><b id="memory">—</b><small>游戏服务主进程</small></dd></div>
+  </dl>
+  <p id="runtime-note" hidden></p>
+  <div id="runtime-details" hidden>
+    <section id="distribution">
+      <h3>游戏分布<span>进行中的桌数</span></h3>
+      <ul id="tables"></ul>
+    </section>
+    <section id="decisions">
+      <h3>斗地主陪练<span id="model" class="flag"></span></h3>
+      <dl class="readings">
+        <div><dt>模型决策</dt><dd id="model-plays"></dd></div>
+        <div><dt>收尾修正</dt><dd id="finish-plays"></dd></div>
+        <div><dt>规则决策</dt><dd id="rule-plays"></dd></div>
+        <div id="fallback-row"><dt>其中模型回退</dt><dd id="fallbacks"></dd></div>
+      </dl>
+    </section>
+    <section id="protection">
+      <h3>数据保障<span id="backup-state" class="flag"></span></h3>
+      <dl class="readings">
+        <div><dt>待补记战绩</dt><dd id="pending-results"></dd></div>
+        <div><dt>暂停结算</dt><dd id="pending-rooms"></dd></div>
+        <div><dt>最近成功备份</dt><dd id="backup-at"></dd></div>
+        <div id="failure-row"><dt>最近备份失败</dt><dd id="failed-at"></dd></div>
+      </dl>
+    </section>
+  </div>
+</section>
+<section class="panel" id="directory">
+  <div class="filters">
+    <h2>玩家列表</h2>
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="q" type="search" maxlength="36" placeholder="搜索昵称或 UID" aria-label="搜索昵称或 UID"></label>
+    <select id="label" aria-label="筛选账号标签" hidden></select>
+    <select id="game" aria-label="筛选游戏"></select>
+    <select id="mode" aria-label="筛选对局"></select>
+    <select id="sort" aria-label="排序"><option value="created">最新注册</option><option value="recent">最近对局</option><option value="played">局数最多</option></select>
+    <button id="clear" class="ghost">重置</button>
+  </div>
+  <div class="scroll"><table aria-label="玩家列表"><thead id="head"></thead><tbody id="players"></tbody></table></div>
+  <p class="empty" id="notice" role="status">正在读取玩家资料…</p>
+  <footer id="pages"></footer>
+</section>
+<p class="foot">列表筛选与运营统计相互独立。各游戏单独计分，「全部对局」合计无机器人局和陪练局的战绩。</p>
+</main>
+<dialog id="detail" aria-labelledby="name">
+  <div class="dtop"><div id="identity"></div><button id="close" aria-label="关闭详情">×</button></div>
+  <div class="body">
+    <div class="label-line" id="label-line" hidden>
+      账号标签<span id="current-label"></span>
+      <button id="edit-label" class="link" hidden>修改标签</button>
+    </div>
+    <section id="editor" hidden aria-label="修改账号标签">
+      <label for="target-label">新标签</label><select id="target-label" aria-describedby="change-note"></select>
+      <p id="change-note" aria-live="polite"></p>
+      <p>默认统计排除测试账号，保留疑似测试账号。改标签不会更改玩家积分、战绩或登录权限。</p>
+      <div><button id="cancel-label">取消</button><button id="save-label" disabled>确认修改</button></div>
+    </section>
+    <p id="label-status" role="status"></p>
+    <div id="personal">
+    <div class="line"><h2>个人战绩</h2><select id="dm" aria-label="个人对局类型"></select></div>
+    <div id="stats"></div>
+    <div class="line"><h2>对局记录</h2><select id="dg" aria-label="个人游戏筛选"></select></div>
+    <div class="scroll"><table><thead><tr><th>时间</th><th>游戏</th><th>类型</th><th>结果</th><th>本局分</th></tr></thead><tbody id="records"></tbody></table></div>
+    <p id="blank" class="empty" role="status"></p><footer id="history"></footer>
+    </div>
+  </div>
+</dialog>
+</body></html>

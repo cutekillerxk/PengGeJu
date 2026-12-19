@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the Penggeju IP certificate and reload nginx on success
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/penggeju/certbot/bin/certbot renew --quiet --non-interactive --cert-name __PUBLIC_IP__ --deploy-hook "/usr/bin/systemctl reload nginx"

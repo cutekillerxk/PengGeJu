@@ -1,0 +1,60 @@
+{
+  "name": "penggeju",
+  "version": "0.14.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test",
+    "build": "node scripts/build.js",
+    "build:pages": "node scripts/build.js && node scripts/build-pages.js",
+    "test:pages": "node scripts/check-pages.js",
+    "build:friends": "node scripts/build.js --friends",
+    "build:release": "node scripts/build.js --release",
+    "start:release": "node server/index.js --release",
+    "bench": "node scripts/bench.js",
+    "bench:uno": "node scripts/uno-bench.js",
+    "test:gifts": "node scripts/gift-playtest.js",
+    "test:playtests": "node scripts/run-playtests.js",
+    "test:play": "node scripts/playtest.js",
+    "test:continue": "node scripts/continue-playtest.js",
+    "test:rejoin": "node scripts/rejoin-playtest.js",
+    "test:clock": "node scripts/clock-playtest.js",
+    "test:motion": "node scripts/motion-playtest.js",
+    "test:poker-social": "node scripts/poker-social-playtest.js",
+    "test:fuse": "node scripts/fuse-playtest.js",
+    "test:party": "node scripts/party-playtest.js",
+    "test:tour": "node scripts/tour-playtest.js",
+    "test:account": "node scripts/account-playtest.js",
+    "viewer": "node scripts/player-viewer.js",
+    "test:viewer": "node scripts/viewer-playtest.js",
+    "test:poker-help": "node scripts/poker-help-playtest.js",
+    "test:uno": "node scripts/uno-playtest.js",
+    "test:ddz": "node scripts/ddz-playtest.js",
+    "test:ddz-rules": "node scripts/ddz-exhaustive.js && node scripts/ddz-check-moves.js",
+    "test:ddz-selection": "node scripts/ddz-selection-playtest.js",
+    "test:ddz-bots": "node scripts/ddz-bot-playtest.js",
+    "bots:ddz": "node scripts/install-douzero.js",
+    "bench:ddz": "node scripts/ddz-bench.js",
+    "test:bots": "node scripts/bot-playtest.js",
+    "test:practice": "node scripts/practice-playtest.js",
+    "test:spy-bots": "node scripts/spy-practice-playtest.js",
+    "test:spy-library": "node scripts/spy-library-playtest.js",
+    "bots:model": "node scripts/install-model.js",
+    "test:release": "node scripts/check-release.js",
+    "test:wechat": "node scripts/wechat-smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12",
+    "node-sqlite3-wasm": "0.9.0",
+    "playwright": "^1.51.1",
+    "pngjs": "^7.0.0"
+  }
+}

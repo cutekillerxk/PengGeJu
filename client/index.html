@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fffaf0">
+<title>碰个局 · 聚会游戏厅</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fffaf0;overflow:hidden;font-family:"Microsoft YaHei",sans-serif;color:#151933;-webkit-tap-highlight-color:transparent}
+canvas,#actions{position:fixed;inset:0;touch-action:none;user-select:none}
+#actions button{position:absolute;cursor:pointer;border:0;background:transparent;padding:0;border-radius:14px;touch-action:none}
+#actions button:focus-visible{outline:3px solid #6946cf;outline-offset:2px}
+dialog{border:2px solid #151933;box-shadow:4px 5px #151933;padding:22px;border-radius:22px;width:min(350px,88%);color:inherit}
+dialog::backdrop{background:#11102999}
+input,textarea{font:inherit;font-size:18px;padding:10px;border:2px solid #151933;border-radius:12px;width:100%;margin:14px 0 20px}
+textarea{font-size:16px;line-height:1.55;height:min(32vh,220px);resize:vertical}
+form button{font:inherit;border:2px solid #151933;border-radius:12px;background:#ffce42;font-weight:bold;padding:10px;width:47%;cursor:pointer}
+form button:first-of-type{background:white;margin-right:5%}
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas><main id="actions" aria-label="碰个局"></main>
+<dialog><form method="dialog"><label for="entry"></label><input id="entry" required autocomplete="off"><textarea id="pairs" hidden disabled autocomplete="off" spellcheck="false"></textarea><button type="button">取消</button><button type="submit">确定</button></form></dialog>
+<script src="app.js"></script>
+</body></html>

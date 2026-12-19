@@ -1,0 +1,255 @@
+import { games } from './game-registry.js'
+import { randomBytes } from 'node:crypto'
+import { START as pokerStart } from './games/poker.js'
+import { settlementQueue } from './settlements.js'
+
+const RECENT = 30
+const EVENTS = 24
+
+function book(room) {
+  return room.partyData ??= {
+    total: 0, practice: 0, players: new Map(), recent: [], current: null,
+  }
+}
+
+const identity = p => p.uid ? 'account:' + p.uid : 'seat:' + p.id
+const profile = p => ({ id: p.id, name: p.name, avatar: p.avatar })
+
+function add(hand, at, text) {
+  // Retain the opening and the latest highlights, even for very long games.
+  if (hand.events.length === EVENTS) hand.events.splice(1, 1)
+  hand.events.push({ at, text })
+}
+
+function spyEvents(hand, g, now) {
+  if (g.tiebreak && g.round !== hand.tied) {
+    hand.tied = g.round
+    add(hand, now, '第 ' + g.round + ' 轮平票，进入加赛')
+  }
+  for (const p of g.players) {
+    if (p.alive || hand.out.has(p.id)) continue
+    hand.out.add(p.id)
+    add(hand, now, p.name + ' 得 ' + p.votes + ' 票，出局')
+  }
+}
+
+function ddzEvents(hand, g, now) {
+  if (g.redeals > hand.redeals) {
+    hand.redeals = g.redeals
+    add(hand, now, '无人叫分，重新发牌')
+  }
+  if (g.landlordId && !hand.landlord) {
+    hand.landlord = g.landlordId
+    add(hand, now, hand.seats.get(g.landlordId).name + ' 以 ' + g.baseScore + ' 分当地主')
+  }
+  const event = g.lastAction
+  if (!event?.cards.length) return
+  const seat = hand.seats.get(event.id)
+  if (g.lead?.type === 'bomb' || g.lead?.type === 'rocket') seat.honors.add('炸弹高手')
+  if (event.cards.length >= 4 || g.lead?.type === 'rocket' || g.phase === 'ended') {
+    add(hand, now, seat.name + (event.auto ? ' 超时打出' : ' 打出') + event.label)
+  }
+}
+
+function unoEvents(hand, g, now) {
+  const event = g.lastEvent
+  if (!event) return
+  const seat = hand.seats.get(event.id)
+  if (event.type === 'challenge') {
+    const ok = event.text.startsWith('质疑成功')
+    if (ok) seat.honors.add('质疑成功')
+    add(hand, now, seat.name + (ok ? ' 质疑成功' : ' 质疑失败'))
+  } else if (event.type === 'catch') {
+    seat.honors.add('抓漏高手')
+    add(hand, now, seat.name + ' 抓到漏报 UNO')
+  } else if (event.type === 'play') {
+    const special = { draw4: '+4', draw2: '+2', fan: '清色牌', reverse: '反转牌', skip: '跳过牌' }
+    const face = special[g.top.value]
+    if (face) {
+      const stack = g.penalty?.stacked ? '，累计罚摸 ' + g.penalty.count + ' 张' : ''
+      add(hand, now, seat.name + ' 打出 ' + face + stack)
+    } else if (g.mode === 'party' && g.endReason !== 'empty') {
+      if (g.top.value === '7') add(hand, now, seat.name + ' 交换手牌')
+      if (g.top.value === '0') add(hand, now, '全桌传递手牌')
+    }
+    if (event.text === '报了 UNO') add(hand, now, seat.name + ' 报了 UNO')
+  } else if (event.type === 'uno') add(hand, now, seat.name + ' 补报 UNO')
+}
+
+function pokerEvents(hand, g, now) {
+  const e = g.lastEvent
+  if (e && ['allIn', 'raise', 'fold', 'call'].includes(e.type)) {
+    // The poker engine's public action label includes the actual raise target,
+    // not the sum spent on this and earlier streets.
+    add(hand, now, hand.seats.get(e.id).name + ' ' + e.text)
+  }
+  const street = { flop: '翻牌', turn: '转牌', river: '河牌' }[g.phase]
+  if (street && g.phase !== hand.phase) add(hand, now, street + '，底池 ' + g.pot + ' 分')
+}
+
+function title(gameId, g) {
+  if (gameId === 'spy') return g.winner === 'spy' ? '卧底胜利' : '平民胜利'
+  if (gameId === 'uno') return { time: '限时结算', blocked: '按剩牌分结算', empty: '率先出完手牌' }[g.endReason]
+  if (gameId === 'ddz') {
+    const side = g.winnerIds.includes(g.landlordId) ? '地主胜利' : '农民胜利'
+    return side + (g.spring ? ' · ' + g.spring : '')
+  }
+  if (gameId === 'fuse') return '搭档胜出 · '+g.players.reduce((v,p)=>v+p.saves,0)+' 次排险'
+  if (g.players.every(p => p.stack === (p.startStack ?? pokerStart))) return '平分底池'
+  return (g.showdown ? '摊牌' : '未摊牌') + ' · 底池 ' + g.pot
+}
+
+function credit(data, hand, seat, g, change) {
+  const key = identity(seat)
+  let row = data.players.get(key)
+  if (!row) {
+    row = { played: 0, won: 0, streak: 0, bestStreak: 0, stats: [], honors: new Set(), biggest: 0 }
+    data.players.set(key, row)
+  }
+  Object.assign(row, profile(seat))
+  const { gameId, mode } = hand
+  let stat = row.stats.find(s => s.gameId === gameId && s.mode === mode)
+  if (!stat) {
+    stat = { gameId, mode, played: 0, won: 0, score: 0 }
+    row.stats.push(stat)
+  }
+  stat.score += change
+  stat.played++
+  row.played++
+  for (const honor of seat.honors) row.honors.add(honor)
+  if (change <= 0) {
+    row.streak = 0
+    return
+  }
+  stat.won++
+  row.won++
+  row.streak++
+  row.bestStreak = Math.max(row.streak, row.bestStreak)
+  if (gameId === 'spy') row.honors.add(g.winner === 'spy' ? '潜伏高手' : '平民之光')
+  if (gameId === 'ddz' && g.spring) row.honors.add(g.spring + '赢家')
+  if (gameId === 'uno' && g.endReason === 'empty') row.honors.add('清手达人')
+  if (gameId === 'fuse') row.honors.add('拆弹搭档')
+  if (gameId === 'poker') row.biggest = Math.max(row.biggest, change)
+  if (row.bestStreak >= 3) row.honors.add('三连胜')
+  if (new Set(row.stats.filter(s => s.won).map(s => s.gameId)).size >= 2) row.honors.add('多面手')
+}
+
+function summarize(data, hand, g, results, now) {
+  const { gameId, mode } = hand
+  const changes = new Map(results.map(r => [r.uid, r.change]))
+  const players = g.players.map(p => {
+    const seat = hand.seats.get(p.id)
+    const change = changes.get(seat.uid) ?? games.get(gameId).score(g,p)
+    if (!seat.bot) credit(data, hand, seat, g, change)
+    return { ...profile(seat), bot: seat.bot, change, won: change > 0 }
+  })
+  const winners = players.filter(p => p.won).map(p => p.name)
+  const summary = {
+    matchId: randomBytes(10).toString('hex'), number: ++data.total, gameId, mode,
+    at: now, duration: Math.max(0, now - hand.startedAt), winners, title: title(gameId, g),
+  }
+  if (mode === 'practice') data.practice++
+  if (gameId === 'ddz') add(hand, now, '底分 ' + g.baseScore + '，结算 ' + g.multiplier + ' 倍')
+  if (gameId === 'poker' && g.showdown) {
+    for (const w of g.winners) add(hand, now, hand.seats.get(w.id).name + ' 以' + w.handName + ' 分得 ' + w.amount + ' 分')
+  }
+  add(hand, now, summary.title)
+  data.recent.unshift({ summary, players, events: hand.events })
+  if (data.recent.length > RECENT) data.recent.pop()
+}
+
+// Only explicitly public fields leave this module. In particular, do not
+// include account IDs, actual match keys, private words, votes or hole cards.
+function view(room) {
+  const data = book(room)
+  const present = new Map(room.players.filter(p => !p.bot).map(p => [identity(p), p]))
+  const players = []
+  let biggest = 0
+  for (const row of data.players.values()) biggest = Math.max(biggest, row.biggest)
+  for (const [key, row] of data.players) {
+    const { played, won, streak, bestStreak } = row
+    const honors = [...row.honors]
+    if (biggest > 0 && biggest === row.biggest) honors.unshift('单局大赢家')
+    players.push({
+      ...profile(present.get(key) ?? row), played, won, streak, bestStreak,
+      honors, stats: row.stats.map(s => ({ ...s })),
+    })
+  }
+  // Scores have different units across games. Rank by wins, then win rate.
+  players.sort((a, b) => b.won - a.won || b.won / b.played - a.won / a.played || b.bestStreak - a.bestStreak)
+  const recent = data.recent.map(({ summary }) => ({ ...summary, winners: [...summary.winners] }))
+  return { total: data.total, practice: data.practice, players, mvpId: players[0]?.won ? players[0].id : null, recent }
+}
+
+function detail(room, matchId) {
+  const item = room.partyData?.recent.find(r => r.summary.matchId === matchId)
+  if (!item) return null
+  return structuredClone({ ...item.summary, players: item.players, events: item.events })
+}
+
+export function createPartyService({ accounts, clock = Date.now } = {}) {
+  const queue = settlementQueue(accounts)
+
+  function start(room, now = clock()) {
+    const data = book(room)
+    const { game, gameId, match } = room
+    if (!game || !match || data.current?.id === match.id) return
+    const seats = new Map()
+    for (const p of game.players) {
+      const player = room.players.find(q => q.id === p.id)
+      seats.set(p.id, { ...profile(p), bot: !!(player?.bot ?? p.bot), uid: match.uids.get(p.id), honors: new Set() })
+    }
+    const hand = data.current = {
+      id: match.id, mode: match.mode, gameId, seats, startedAt: now, events: [],
+      phase: game.phase, out: new Set(), redeals: 0, seq: game.seq,
+    }
+    add(hand, now, seats.size + ' 人开局')
+  }
+
+  function observe(room, now = clock()) {
+    const { game: g, match, partyData: data } = room
+    const hand = data?.current
+    if (!hand || hand.finished) return
+    if (!g || hand.id !== match?.id || g.voided || match.voided) {
+      data.current = null
+      return
+    }
+    if (hand.gameId === 'spy') spyEvents(hand, g, now)
+    else if (hand.gameId === 'poker') {
+      const key = [g.phase, g.turnId, g.pot, g.lastEvent?.id].join('/')
+      if (key !== hand.lastKey) pokerEvents(hand, g, now)
+      hand.lastKey = key
+    } else if (g.seq !== hand.seq) {
+      if(hand.gameId==='fuse'){
+        const e=g.lastEvent
+        if(e&&(e.alarm||['rescue','decline','double','gift','reverse'].includes(e.type)))add(hand,now,e.text)
+        if(e?.type==='rescue')hand.seats.get(e.id).honors.add('救援之星')
+      }else if (hand.gameId === 'ddz') ddzEvents(hand, g, now)
+      // Closing the UNO window by timeout advances seq but retains the prior event.
+      else if (hand.phase !== 'uno' || ['uno', 'catch'].includes(g.lastEvent?.type)) unoEvents(hand, g, now)
+      hand.seq = g.seq
+    }
+    hand.phase = g.phase
+  }
+
+  function finish(room, results, now = clock()) {
+    const { game, match, partyData: data } = room
+    const hand = data?.current
+    if (!hand || hand.id !== match?.id || game?.phase !== 'ended' || game.voided || match.voided) {
+      return { pending: false }
+    }
+    if (!hand.finished) {
+      observe(room, now)
+      queue.submit(hand.id, hand.gameId, hand.mode, results, now)
+      summarize(data, hand, game, results, now)
+      data.current = { id: hand.id, finished: true }
+    }
+    return { pending: queue.has(hand.id) }
+  }
+
+  return {
+    start, observe, finish, view, detail, count: room => room.partyData?.total ?? 0,
+    tick: (now = clock()) => queue.tick(now), pending: queue.size,
+    recorded: id=>queue.has(id)||!!accounts?.hasResult?.(id),
+  }
+}

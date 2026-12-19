@@ -1,0 +1,117 @@
+import {dealAt,paintCard,path} from './physical.js'
+
+const unit=t=>Math.max(0,Math.min(1,t))
+const moving=ui=>ui.reducedMotion?null:ui.motion
+const flip=t=>Math.cos((1-unit(t))*Math.PI)
+
+// Positions are stored without a rank or suit. A reconnect, privacy cover or
+// spectator view cannot recover a card face from a previous frame.
+function place(ui,key,pose,up,code,card,marked=false){
+  ui.slots?.set(key,{...pose,up})
+  const draw=()=>paintCard(ui,pose,(w,h)=>{
+    const face=up>=.5&&!!code
+    card(ui,face?code:null,-w/2,-h/2,w,h,!face)
+    if(marked&&(face||marked==='covered')){
+      ui.box(-w/2,-h/2,w,h,Math.min(8,w*.16),null,'#ffda64',2)
+      if(w>=38){
+        ui.box(-15,-h/2-7,30,14,7,'#ffda64',null)
+        ui.text('公开',0,-h/2,10,'#151933',800,'center')
+      }
+    }
+  },flip(up))
+  if(pose.lift>0)ui.pokerFlights.push(draw)
+  else draw()
+}
+
+export function stock(ui,card,x,y,w){
+  ui.cardOrigin={x,y}
+  ui.pokerDeck={x,y,w,h:w*1.36,angle:.08}
+  for(let i=2;i>=0;i--){
+    paintCard(ui,{...ui.pokerDeck,x:x+i*1.3,y:y-i*1.6,angle:.08+i*.04},
+      (cw,ch)=>card(ui,null,-cw/2,-ch/2,cw,ch,true))
+  }
+}
+
+function boardStep(ui,g,index){
+  const m=moving(ui)
+  if(!m)return 1
+  const first=m.deal?0:m.old?.board?.length??g.board.length
+  if(index<first)return 1
+  // An all-in can deliver all five cards at once. Deal them individually
+  // even when the server has already settled the outcome.
+  const begin=m.deal?m.duration*.44:0
+  const window=Math.min(m.duration-begin-25,780)
+  const gaps=Math.max(0,g.board.length-first-1)
+  const flight=Math.min(460,window/(1+gaps*.34))
+  const interval=gaps?(window-flight)/gaps:0
+  return unit((m.elapsed-begin-(index-first)*interval)/flight)
+}
+
+export function boardReady(ui,g){
+  return !g.board.length||boardStep(ui,g,g.board.length-1)===1
+}
+
+export function community(ui,g,index,target,card){
+  const key='board:'+index
+  const t=boardStep(ui,g,index)
+  if(!t){
+    ui.slots?.set(key,{...ui.pokerDeck,up:0,waiting:true})
+    return
+  }
+  const m=moving(ui)
+  const before=m?.oldSlots?.get(key)
+  const resume=before&&!m.deal&&before.up<1
+  const elapsed=resume?m.elapsed-(before.waiting?index*40:0):0
+  const pose=t<1?path(ui.pokerDeck,target,t/.64):
+    before&&!m.deal?path(before,target,Math.max(0,resume?elapsed:m.elapsed)/190):target
+  const up=t<1?unit((t-.64)/.36):resume?Math.max(before.up,unit((elapsed-175)/150)):1
+  place(ui,key,pose,up,g.board[index],card)
+}
+
+export function pocket(ui,g,p,i,target,card,options={}){
+  const m=moving(ui)
+  const key='hole:'+p.id+':'+i
+  const old=m?.old?.players?.find(q=>q.id===p.id)
+  const before=m?.oldSlots?.get(key)
+  const {mine=false,hidden=false,review=false,manual=1}=options
+  const shown=p.shownCard
+  // Other seats disclose a value, never the index of their private card.
+  // Keep the exposed card on the same side when both become public.
+  const code=mine?p.cards[i]:shown?(i?p.cards.find(c=>c!==shown):shown):p.cards[i]
+  const marked=!!shown&&code===shown
+  const muck=p.folded&&!review&&(!marked||mine)
+  if(muck){
+    if(!old||old.folded||!before||!ui.pokerDeck)return
+    const t=unit((m.elapsed-i*65)/495)
+    if(t>=1)return
+    const pose=path(before,ui.pokerDeck,unit((t-.14)/.86))
+    const up=hidden?0:Math.max(0,before.up-t/.25)
+    place(ui,key,pose,up,code,card)
+    return
+  }
+  const deal=m?.deal?dealAt(ui,p.id,i):1
+  if(deal===0||(deal<1&&!ui.pokerDeck)){
+    if(ui.pokerDeck)ui.slots?.set(key,{...ui.pokerDeck,up:0,waiting:true})
+    return
+  }
+  const visible=!!code&&!hidden
+  let pose=target,up=visible?1:0
+  if(deal<1&&ui.pokerDeck){
+    pose=path(ui.pokerDeck,target,deal/.68)
+    up=visible?unit((deal-.68)/.32):0
+  }else if(m&&!m.deal&&old){
+    const incomplete=before?.waiting||before?.lift>0&&before.up===0
+    const reveal=visible&&(!mine||incomplete)&&(!before||before.up<1)
+    const delay=reveal?i*95:0
+    const elapsed=m.elapsed-delay
+    const source=before||ui.pokerDeck
+    if(source)pose=path(source,target,elapsed/(before?250:340))
+    if(reveal)up=Math.max(before?.up??0,unit((elapsed-(incomplete?250:before?55:245))/240))
+    if(mine&&marked&&!old.shownCard&&visible){
+      const lift=Math.sin(unit(m.elapsed/420)*Math.PI)
+      pose={...pose,y:pose.y-7*lift,lift}
+    }
+  }
+  if(mine&&visible)up=Math.min(up,manual)
+  place(ui,key,pose,up,code,card,marked&&hidden?'covered':marked)
+}

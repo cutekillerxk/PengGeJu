@@ -1,0 +1,223 @@
+import {gameById} from './catalog.js'
+import {ink,yellow,muted,white} from './draw.js'
+import {unoLobby} from './uno-room.js'
+import {header} from './social.js'
+import {teamNames} from './extras.js'
+
+function chipsLabel(room,id){
+  return room.loans?.some(l=>l.lenderId===id && l.status==='pending')?'借筹码 · 待确认':
+    room.loans?.length?'借还记录':'借筹码'
+}
+
+function refill(ui,room,a,y){
+  ui.button('补 1000 上桌',3,y,ui.width-9,45,()=>a.send({
+    type:'rebuy',serial:room.serial,settingsVersion:room.settingsVersion
+  }),yellow)
+}
+
+function soloFinish(ui,room,a,me,y,canStart){
+  const {width:w,button,text}=ui
+  const half=(w-16)/2
+  if(ENABLE_POKER&&me?.busted){
+    text(me.canRebuy?'本桌可补码一次，补码不抵消亏损':'本桌筹码和补码已用完，可返回游戏厅重新开桌',w/2,y+12,13,muted,600,'center',w-8)
+    y+=30
+    if(me.canRebuy){refill(ui,room,a,y);y+=56}
+  }else if(canStart){
+    button('对局设置',3,y,half,45,()=>a.send({type:'lobby'}),white)
+    button('再来一局',half+12,y,half,45,()=>a.send({type:'start',serial:room.serial,settingsVersion:room.settingsVersion}),yellow)
+    y+=56
+  }else{
+    button('调整人数',3,y,w-9,45,()=>a.send({type:'lobby'}),yellow)
+    y+=56
+  }
+  button('本次战报',3,y,half,38,()=>a.open('party'),'#ccf3e8',{size:14})
+  button('返回游戏厅',half+12,y,half,38,()=>a.homeOffline(),white,{size:14})
+  return y+50
+}
+
+function lobby(ui,s,a,info,host,me,y){
+  const {width:w,box,text,button,art,hit,icon}=ui
+  const {room,offline}=s
+  if(offline){
+    const half=(w-16)/2
+    button('返回游戏厅',3,y,half,38,()=>a.homeOffline(),white,{size:14})
+    button('本次战报'+(room.partyCount?' · '+room.partyCount+' 局':''),half+12,y,half,38,()=>a.open('party'),'#ccf3e8',{size:14})
+    y+=53
+  }else{
+    box(2,y,w-5,75,19,'#ffdd70',null)
+    text('房间号',18,y+19,12,'#795113',700)
+    text(room.code,16,y+48,31,ink,900)
+    button('邀请好友',w-130,y+17,112,39,()=>a.open('invite'),white,{icon:'share',size:15})
+    y+=86
+  }
+  if(ENABLE_UNO&&room.gameId==='uno'){
+    y=unoLobby(ui,s,a,host,y)-6
+  }else{
+    art(info.id,4,y+3,72,56,12)
+    text(info.title,87,y+18,18)
+    text(info.range+' 人  ·  '+info.time+' 分钟',87,y+43,12,muted,500)
+    hit('查看玩法',2,y,w-94,62,()=>a.open('rules',info.id))
+    const change=!offline&&host&&s.games.length>1
+    const label=change?'换游戏':'规则'
+    box(w-84,y+13,78,36,13,info.tagColor,null)
+    text(label,w-45,y+31,14,ink,700,'center')
+    hit(label,w-88,y+7,86,48,()=>a.open(change?'switch':'rules',room.gameId))
+    y+=82
+    if(ENABLE_SPY&&room.gameId==='spy'&&room.spySettings){
+      const {custom,packName,theme,count}=room.spySettings
+      const title=custom?(host?packName:'房主自定义词库'):theme||'全库随机'
+      y-=10
+      box(2,y,w-5,60,16,'#efe8ff','#ded2f8',1)
+      text(title,16,y+19,15,'#412872',800,'left',w-(host?125:30))
+      text(count+' 对词 · '+(count===1?'每局相同':!custom&&!theme?'全部主题':'每局随机抽取'),16,y+41,12,'#675388',600,'left',w-119)
+      if(host){
+        box(w-104,y+12,91,36,12,'#ffffff',null)
+        icon('pencil',w-88,y+30,15,'#6945b3')
+        text('词库设置',w-77,y+30,13,'#58359b')
+        hit('词库设置',2,y,w-5,60,()=>a.open('spyLibrary'))
+      }
+      y+=77
+    }
+  }
+  const seats=room.players, online=seats.filter(p=>p.online && p.seated)
+  if(ENABLE_POKER&&room.gameId==='poker'){
+    const blind=room.smallBlind??10
+    button('盲注 '+blind+'/'+(blind*2),3,y,offline?w-9:(w-16)/2,36,()=>a.open('blinds'),'#d7f7e7',{size:w<330?13:14})
+    if(!offline){
+      const label=chipsLabel(room,me.id)
+      button(label,(w-16)/2+12,y,(w-16)/2,36,()=>a.open('chips'),label.includes('确认')?yellow:white,{size:14})
+    }
+    y+=49
+  }
+  if(typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'){
+    box(2,y,w-5,49,14,'#eae3ff',null)
+    text('每队 2 人 · '+(online.length%2?'还差 1 人成队':Math.floor(online.length/2)+' 队'),14,y+24,14,ink,800,'left',w-134)
+    button('搭档分组',w-113,y+5,101,36,()=>a.open('teams'),white,{size:14})
+    y+=61
+  }
+  const ready=online.filter(p=>p.ready).length
+  if(offline){
+    const level={easy:'休闲',normal:'标准',hard:'高手'}[room.botLevel]||'标准'
+    text('单机 · '+level+'难度',6,y+13,14,ink,800,'left',w-134)
+  }else{
+    const waiting=seats.filter(p=>p.queue).length
+    const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.invited?'查看邀请':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'上桌与观战':'观战中 · 上桌'
+    const half=(w-16)/2
+    button(label,3,y,half,36,()=>a.open('seating'),me?.invited?yellow:'#ccf3e8',{size:14})
+    button('聚会战报'+(room.partyCount?' · '+room.partyCount+' 局':''),half+12,y,half,36,()=>a.open('party'),white,{size:14})
+    y+=52
+    text('已准备  '+ready+' / '+online.length+(waiting?' · '+waiting+' 排队':''),6,y+13,14,ink,800,'left',w-134)
+  }
+  const count=seats.filter(p=>p.bot).length
+  const canAdd=host&&info.practiceSize&&(room.gameId!=='spy'||room.spyPractice)
+  if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd){
+    const label=offline?'机器人设置':count?'机器人 × '+count:'添加机器人'
+    box(w-121,y-4,117,34,12,'#c9f1e3',null)
+    icon('robot',w-101,y+13,18)
+    text(label,w-52,y+13,13,ink,700,'center')
+    hit(label,w-124,y-9,124,43,()=>a.open('bots'))
+  }else text('最多 '+info.max+' 人',w-6,y+13,13,muted,600,'right')
+  y+=40
+  const cols=seats.length>6||w>=456?3:2
+  const cell=(w-6-(cols-1)*8)/cols
+  const compact=cell<135
+  const rowH=compact?95:73
+  for(const [i,p] of seats.entries()){
+    const x=2+i%cols*(cell+8),top=y+Math.floor(i/cols)*rowH
+    const owner=p.id===room.hostId, mine=p.id===me?.id
+    const cx=compact?x+cell/2:x+28,cy=top+(compact?25:32)
+    const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
+    box(x,top,cell,rowH-8,15,mine?'#fff3c8':p.online?white:'#eeedea',mine?'#edb741':'#e8e3d9',1.4)
+    ui.avatar(p.avatar,cx,cy,compact?36:40)
+    ui.seat(p.id,cx,cy,20)
+    const pos=compact?'center':'left',left=compact?cx:x+53,avail=compact?cell-6:cell-59
+    text(p.name+(mine?' · 我':''),left,top+(compact?55:21),compact?13:14,ink,800,pos,avail)
+    const score=ENABLE_POKER&&p.chips!=null?' · '+p.chips:p.played?' · '+(p.score>0?'+':'')+p.score:''
+    const team=typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&p.team?teamNames[p.team-1]+' · ':''
+    text(team+status+score,left,top+(compact?73:43),12,p.ready&&p.online?'#08795b':muted,600,pos,avail)
+    if(offline&&!mine)hit('互动 '+p.name,x,top,cell,rowH-8,()=>a.react(p.id))
+    else if(host&&!mine){
+      for(let j=0;j<3;j++)ui.dot(x+cell-17+j*4,top+9,1.2,muted)
+      hit('管理'+p.name,x,top,cell,rowH-8,()=>a.open(p.bot?'kick':'manage',p.id))
+    }
+    if(!offline||mine)hit('互动 '+p.name,cx-22,cy-22,44,44,()=>a.react(p.id))
+  }
+  y+=Math.ceil(seats.length/cols)*rowH+8
+  if(offline&&ENABLE_POKER&&me?.busted){
+    if(me.canRebuy)refill(ui,room,a,y)
+    else text('本桌筹码和补码已用完，可返回游戏厅重新开桌',w/2,y+16,13,muted,600,'center',w-8)
+    return y+56
+  }
+  const missing=online.length<info.min?'还差 '+(info.min-online.length)+' 人'+((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd?'，可添加机器人':''):
+    typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'&&online.length%2?'双人组队，请补齐或减少一人':
+    !online.some(p=>!p.bot)?'请至少安排一位真人上桌':
+    !offline&&ready<online.length?'等待 '+(online.length-ready)+' 位朋友准备':''
+  const settingsVersion=room.settingsVersion
+  if(missing)text(missing,w/2,y+11,13,muted,600,'center',w-8)
+  y+=missing?31:4
+  if(host)button('开始游戏',3,y,w-9,50,()=>a.send({type:'start',settingsVersion,serial:room.serial}),yellow,{disabled:!!missing,size:18})
+  else if(!me?.seated)button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'查看排队':'我要上桌',3,y,w-9,50,()=>a.open('seating'),yellow)
+  else button(me?.ready?'取消准备':'准备好了',3,y,w-9,50,()=>a.send({type:'ready',ready:!me?.ready,settingsVersion}),me?.ready?white:yellow,{size:18})
+  return y+66
+}
+
+export function table(ui,s,a) {
+  const {width:w,text,within,button}=ui
+  const {room,session}=s
+  ui.offline=!!s.offline
+  const g=room.game,host=session.id===room.hostId
+  const me=room.players.find(p=>p.id===session.id)
+  const info=gameById[room.gameId]
+  const top=!g?53:ui.height<480?38:46
+  header(ui,s,a,top)
+  if(!g)return lobby(ui,s,a,info,host,me,top+3)
+  const ended=g.phase==='ended'
+  ui.height=Math.max(180,ui.height-top-8-(ended?s.offline?106:66:0))
+  const stamped=ENABLE_UNO&&room.gameId==='uno'||ENABLE_DDZ&&room.gameId==='ddz'
+  const act=action=>{
+    const {match,decision}=g
+    const pending=s.local.pendingAction
+    if(decision!==undefined && pending?.match===match && pending?.decision===decision && Date.now()-pending.at<2400)return
+    s.local.pendingAction={match,decision,at:Date.now()}
+    a.send({type:'act',match,decision,action:stamped?{...action,seq:g.seq}:action})
+  }
+  let used
+  within(0,top,()=>{
+    used=info.render(ui,g,session.id,act,s.local,a.refresh,a,room)
+  })
+  let y=top+used+8
+  if(ended){
+    const next=room.players.filter(p=>p.online && p.seated)
+    const ok=next.length>=info.min && (room.gameId!=='fuse'||!(next.length%2)) && next.every(p=>p.ready) && next.some(p=>!p.bot)
+    if(s.offline)return soloFinish(ui,room,a,me,y,ok)
+    if(ENABLE_POKER&&room.gameId==='poker'){
+      const label=chipsLabel(room,me.id)
+      button(label,3,y,w-9,39,()=>a.open('chips'),label.includes('确认')?yellow:'#c3f4df',{size:15})
+      y+=51
+    }
+    if(ENABLE_POKER&&me?.canRebuy){
+      ui.box(2,y,w-6,64,16,'#ffedc6',null)
+      text('筹码用完了',14,y+18,15,ink,800)
+      text('补码不抵消亏损',14,y+42,12,muted,600)
+      button('补 1000 上桌',w-145,y+10,130,41,()=>a.send({type:'rebuy',serial:room.serial,settingsVersion:room.settingsVersion}),yellow,{size:14})
+      y+=76
+    }
+    if(host){
+      button('回到房间',3,y,w*.45,47,()=>a.send({type:'lobby'}),white)
+      button(ok?'再来一局':'安排座位',w*.45+15,y,w*.55-21,47,()=>ok?a.send({type:'start',serial:room.serial,settingsVersion:room.settingsVersion}):a.open('seating'),yellow)
+    }else{
+      button(ENABLE_POKER&&me?.busted?'继续观战':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局安排':'申请上桌',3,y,w*.48-7,47,()=>a.open('seating'),white)
+      button('聚会战报',w*.48+7,y,w*.52-13,47,()=>a.open('party'),yellow)
+    }
+    y+=60
+    if(host){
+      button('上桌与观战',3,y,w*.45,38,()=>a.open('seating'),'#ccf3e8',{size:14})
+      button('聚会战报',w*.45+15,y,w*.55-21,38,()=>a.open('party'),white,{size:14})
+      y+=53
+    }
+  }else if(!s.offline&&!me?.playing){
+    button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局已上桌':'申请下一局上桌',3,y,w-9,42,()=>a.open('seating'),'#ccf3e8')
+    y+=52
+  }
+  return y
+}

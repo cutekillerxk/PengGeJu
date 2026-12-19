@@ -1,0 +1,9 @@
+**
+!server/
+!server/**
+!package.json
+!package-lock.json
+!dist/
+!dist/release/
+!dist/release/web/
+!dist/release/web/**

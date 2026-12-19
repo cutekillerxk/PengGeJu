@@ -1,0 +1,23 @@
+[Unit]
+Description=Verified daily backup of Penggeju accounts and word library
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=penggeju
+Group=penggeju
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+StateDirectory=penggeju
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/penggeju/current/deploy/friends/backup.py /var/lib/penggeju --automatic
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

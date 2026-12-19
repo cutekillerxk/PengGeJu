@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<meta name="description" content="碰个局 · 五款同桌聚会游戏。挑一款，和机器人直接开局。">
+<title>碰个局 · 单机游戏厅</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script defer src="site.js"></script>
+</head>
+<body>
+<header>
+  <div class="logo"><svg aria-hidden="true" viewBox="0 0 48 48"><g transform="rotate(-14 24 24)" stroke="#141934" stroke-width="3">
+    <rect x="6" y="8" width="36" height="36" rx="9" fill="#141934"/>
+    <rect x="6" y="4" width="36" height="36" rx="9" fill="#ffcf31"/>
+    <path d="M16 15h.1M32 15h.1M24 22h.1M16 29h.1M32 29h.1" stroke-linecap="round" stroke-width="6"/></g></svg>碰个局</div>
+  <span class="version">v{{version}}</span>
+  <a class="repo" href="https://github.com/cutekillerxk/PengGeJu" rel="noreferrer">GitHub 源码 <span aria-hidden="true">↗</span></a>
+</header>
+<main>
+  <section class="hero">
+    <div class="poster"><img src="play/assets/party.png" alt="两只小猫和一只小狗在派对上欢呼"></div>
+    <div class="copy">
+      <span class="tag"><i></i> 单机试玩</span>
+      <h1>一个人，也能开局！</h1>
+      <p>挑一款聚会游戏，机器人来凑桌。</p>
+      <a class="random" href="#games">随机开一局 <span aria-hidden="true">➜</span></a>
+    </div>
+    <div class="dock" role="group" aria-label="试试桌上互动"><span>点一下，打个招呼</span></div>
+    <canvas class="fx" aria-hidden="true"></canvas>
+  </section>
+  <section id="games">
+    <div class="heading"><h2>选个游戏</h2><p>免登录 · 点开即玩</p></div>
+    <div class="grid">
+      <a href="play/?game=ddz" class="tile">
+        <img src="play/assets/ddz.png" alt=""><div><h3>斗地主</h3><p>叫分抢地主，农民打配合</p><b>3 人桌</b></div>
+      </a>
+      <a href="play/?game=uno" class="tile">
+        <img src="play/assets/uno.png" alt=""><div><h3>UNO</h3><p>接色接数，剩一张要喊</p><b>4 人桌</b></div>
+      </a>
+      <a href="play/?game=fuse" class="tile">
+        <img src="play/assets/fuse.png" alt=""><div><h3>拆弹搭档</h3><p>和队友共享情报，躲开炸弹</p><b>2 对 2</b></div>
+      </a>
+      <a href="play/?game=spy" class="tile">
+        <img src="play/assets/spy.png" alt=""><div><h3>谁是卧底</h3><p>听线索，揪出拿错词的人</p><b>5 人桌</b></div>
+      </a>
+      <a href="play/?game=poker" class="tile">
+        <img src="play/assets/poker.png" alt=""><div><h3>德州扑克</h3><p>读牌、跟注，等一张河牌</p><b>6 人桌</b></div>
+      </a>
+    </div>
+  </section>
+</main>
+<footer>单机版使用本地机器人，刷新或离开后战绩清空。<br>所有筹码和积分仅用于游戏。</footer>
+</body>
+</html>

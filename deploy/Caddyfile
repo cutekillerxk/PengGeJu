@@ -1,0 +1,5 @@
+{$GAME_DOMAIN} {
+    @backend path /ws /health
+    reverse_proxy @backend server:8787
+    respond 404
+}
