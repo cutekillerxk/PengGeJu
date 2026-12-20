@@ -138,6 +138,7 @@ test('双写失败暂停结算和新开局，恢复后按原时间补记，不�
   mkdirSync(block)
   x.host.send({type:'act',action:{type:'fold'}})
   assert.match((await x.host.take('error')).message,/重试保存/)
+  assert.equal((await x.host.state(r=>r.game?.phase==='ended')).settling,true)
   x.host.send({type:'lobby'})
   assert.match((await x.host.take('error')).message,/等待本局保存/)
   assert.deepEqual(x.scores(),[[],[]])

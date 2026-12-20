@@ -50,7 +50,10 @@ const gift=document.createElement('button')
 gift.textContent='送花'
 gift.id='demoGift'
 gift.title='模拟手机给牌桌上的朋友送花'
-select.after(gift)
+const cheer=document.createElement('button')
+cheer.textContent='喝彩'
+cheer.title='演示三位朋友给全桌加油'
+select.after(gift,cheer)
 let timer,example,serial=0
 function show(){
   clearTimeout(timer)
@@ -70,6 +73,8 @@ function show(){
     view:game?'table':id,festival}
   render({now,room})
   gift.hidden=!game
+  cheer.hidden=!['poker','ddz','dice'].includes(id)
+  cheer.onclick=()=>render({type:'screenReact',serial,kind:'cheer',id:'2',targetId:null,chorus:true,count:3})
   gift.onclick=()=>render({type:'screenReact',serial,kind:'flower',id:'0',targetId:String(n-1)})
   if(!game)return
   timer=setTimeout(show,duration)

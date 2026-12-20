@@ -16,6 +16,95 @@ export const sketchSoloRules=[
 const mint='#a0f1d8',deep='#125950',cream='#fff3c5',peach='#ffb39c'
 const names=['黑','红','橙','黄','绿','蓝','紫','橡皮擦']
 const sizes=['细','中','粗']
+const firstSolver=g=>g.players.find(p=>p.solved&&p.gain===3)
+function shortName(p,limit=4){
+  const name=p.name||'玩家'
+  return [...name].length>limit?[...name].slice(0,limit-1).join('')+'…':name
+}
+
+// Only follow newly received, public ink. A snapshot, undo or cleared
+// sheet should never leave a floating pen where the last line used to be.
+function liveInk(ui,s,g,x,y,w,h){
+  const length=g.ink.length
+  const still=ui.lowFx||ui.reducedMotion
+  const added=length>s.lastLength&&!still
+  if(added)s.tip={at:ui.now}
+  else if(still||length<s.lastLength)s.tip=null
+  s.lastLength=length
+  drawInk(ui.ctx,g.ink,x,y,w,h,added?s.tip:null)
+  const tip=s.tip
+  if(!tip||!tip.color||tip.color===white)return
+  const age=(ui.now-tip.at)/360
+  if(age<0||age>=1)return
+  ui.animating=true
+  const cx=x+w*tip.x,cy=y+h*tip.y,dx=tip.x>.88?-1:1,dy=tip.y<.18?1:-1
+  const k=1-age**3
+  const point=(u,v)=>[cx+dx*(u+v)*k,cy+dy*(u-v)*k]
+  const line=(pairs,fill)=>ui.line(pairs.flatMap(([u,v])=>point(u,v)),ink,1.3*k,fill)
+  line([[2,0],[6,-2.6],[17,-2.6],[17,2.6],[6,2.6]],cream)
+  line([[6,-2.6],[14,-2.6],[14,2.6],[6,2.6]],tip.color)
+}
+
+function notebook(ui,x,y,w,h){
+  const {box,dot,line}=ui
+  box(x-9,y-8,w+18,h+16,13,'#58c9bc',ink,2.2,3)
+  box(x-5,y-3,w+10,h+7,7,'#117e77',null)
+  box(x-1,y+2,w+2,h,4,'#d3ecea',null)
+  box(x,y,w,h,4,white,null)
+  for(let i=0;i<7;i++){
+    const px=x+w*(i+1)/8
+    dot(px,y-4,3.2,ink)
+    line([px,y-5,px,y-14],ink,4.5)
+    line([px,y-6,px,y-13],white,1.5)
+  }
+}
+
+function framed(ui,x,y,w,h,g,id,a){
+  const {box,line,text,icon,avatar}=ui
+  const artist=g.players.find(p=>p.id===g.turnId)
+  const first=firstSolver(g)
+  // Mount the finished piece without covering even the sheet's corners.
+  box(x-9,y-9,w+18,h+46,12,'#f8b849',ink,2.2,3)
+  box(x-6,y-6,w+12,h+40,9,'#fff4d5',null)
+  box(x-2,y-2,w+4,h+4,4,'#e8bc76',null)
+  box(x,y,w,h,0,white,null)
+  for(const edge of [x+15,x+w-38]){
+    line([edge,y-5,edge+23,y-8],ink,9)
+    line([edge,y-5,edge+23,y-8],'#94e6d4',6)
+  }
+  const cy=y+h+18
+  const invite=(p,label,left)=>{
+    if(!ui.allowReact||p.bot||p.id===id)return
+    box(left,cy-12,w*.5-6,24,12,mint,null)
+    ui.hit(label+p.name,left,cy-16,w*.5-6,34,()=>a.react(p.id))
+  }
+  invite(artist,'回应画手 ',x+1)
+  icon('pencil',x+12,cy,15,deep)
+  text(artist.id===id?'你的作品':shortName(artist,w<268?2:4)+' 的作品',x+25,cy,13,ink,800,'left',w*.5-33)
+  if(first){
+    invite(first,'回应最先猜中者 ',x+w*.5+4)
+    avatar(first.avatar,x+w*.5+17,cy,20,'happy',first.id)
+    const lead=first.id===id?'你':shortName(first,w<268?2:w<300?3:4)
+    text(lead+' 最先猜中',x+w*.5+30,cy,w<300?12:13,deep,800,'left',w*.5-33)
+  }else text(g.solo&&artist.id===id?'自由练习':'无人猜中',x+w-6,cy,13,muted,700,'right')
+}
+
+function bonus(ui,g,s,me,myPen){
+  const reveal=g.phase==='result'
+  const personal=!!me?.gain
+  const drawing=myPen&&!reveal
+  const label=personal?(myPen?'画手':'猜中')+' +'+me.gain:
+    reveal&&g.solo&&myPen?'练习':s.correct+' 人猜中'
+  const r=drawing?35:41,x=ui.width-(drawing?106:55)
+  ui.box(x-r,56,r*2,31,15,personal?deep:'#ffffffa3',null)
+  ui.text(label,x,71,drawing?13:14,personal?white:deep,800,'center')
+  const age=(ui.now-s.sparkAt)/540
+  if(ui.lowFx||ui.reducedMotion||!(age>=0&&age<1))return
+  ui.animating=true
+  for(const sign of [-1,1]){
+    ui.icon('spark',x+sign*(r-3),71+sign*(10+age*11),Math.sin(age*Math.PI)*17,white)
+  }
+}
 
 // The local sheet is painted immediately. A single outstanding batch and
 // ordered edit queue keep undo/clear in sync with sparse server echoes.
@@ -123,7 +212,10 @@ function controls(ui,s,g,act,refresh){
     text('自由练习 · 示范画手不会识图或评分',w/2,y+64,13,muted,600,'center',w-12)
     y+=85
   }else{
-    text(s.full?'画板已满，请撤销或清空':'只画图，不说答案 · 每有 1 人猜中你加 1 分',w/2,y+9,13,muted,600,'center',w-12)
+    const first=firstSolver(g)
+    const note=s.full?'画板已满，请撤销或清空':first?
+      shortName(first)+' 最先猜中 · 你已得 '+s.correct+' 分':'只画图，不说答案 · 每有 1 人猜中你加 1 分'
+    text(note,w/2,y+9,13,first?deep:muted,first?800:600,'center',w-12)
     y+=28
   }
   return y
@@ -160,45 +252,38 @@ function choices(ui,g,act,mine,local,refresh){
   return y+8
 }
 
-function board(ui,g,myPen,local,refresh,a){
+function board(ui,g,id,me,myPen,local,refresh,a){
   const {width:w,text,box,hit,icon}=ui
   const s=local.sketch,reveal=g.phase==='result'
   const hidden=myPen&&(local.hideSketch||s.masked)&&!reveal
   const label=reveal?'答案':myPen?'画词':'提示'
-  const value=reveal?g.word:hidden?'点开看词':myPen?g.word:g.category+'  ·  '+g.length+' 个字'
+  const value=reveal?g.word:hidden?'点开看词':myPen?g.word:g.category+' · '+g.length+' 个字'
   box(4,46,w-11,51,13,reveal?yellow:myPen?cream:mint,null)
   text(label,17,71,14,ink,700)
-  text(value,62,71,20,ink,900,'left',w-146)
+  text(value,62,71,w<340&&!myPen&&!reveal?16:20,ink,900,'left',myPen&&!reveal?w-134:w-162)
   if(myPen&&!reveal){
+    if(s.correct)bonus(ui,g,s,me,myPen)
     text(hidden?'显示':'隐藏',w-38,71,14,deep,800,'center')
     hit(hidden?'点开看词':'隐藏画词',4,46,w-11,51,()=>{
       local.hideSketch=false
       s.masked=!hidden
       refresh()
     })
-  }else{
-    icon('check',w-63,71,16,deep)
-    text(g.players.filter(p=>p.solved).length+' 人',w-19,71,13,deep,700,'right')
-  }
+  }else bonus(ui,g,s,me,myPen)
   const available=ui.height-(myPen&&g.solo?349:293)
   const width=Math.min(w-28,Math.max(231,available*4/3))
   const height=width*.75,x=(w-width)/2-1,y=119
-  box(x-9,y-8,width+18,height+16,13,'#58c9bc',ink,2.2,3)
-  box(x,y,width,height,4,white,null)
-  for(let i=0;i<7;i++){
-    const px=x+width*(i+1)/8
-    ui.dot(px,y-4,3.2,ink)
-    ui.line([px,y-5,px,y-14],ink,4.5)
-    ui.line([px,y-6,px,y-13],white,1.5)
-  }
+  if(reveal)framed(ui,x,y,width,height,g,id,a)
+  else notebook(ui,x,y,width,height)
   const sheet=myPen&&!reveal?s.sheet:g.ink
-  if(sheet)drawInk(ui.ctx,sheet,x,y,width,height)
-  else{
+  if(!reveal&&!myPen)liveInk(ui,s,g,x,y,width,height)
+  else if(sheet)drawInk(ui.ctx,sheet,x,y,width,height)
+  if(!sheet){
     icon('pencil',w/2,y+height/2-18,34,'#b8bdc9')
     text(reveal?'本题没有落笔':myPen?'在这里画画':'等画手落笔…',w/2,y+height/2+21,15,muted,600,'center')
   }
   if(myPen&&!reveal)drawing(ui,x,y,width,height,s,refresh,a)
-  return y+height+21
+  return y+height+(reveal?51:21)
 }
 
 function audience(ui,g,me,local,y,act,a){
@@ -222,7 +307,10 @@ function audience(ui,g,me,local,y,act,a){
       else{s.passUntil=ui.now+2600;a.refresh()}
     },ask?peach:white,{size:14})
   }
-  text(g.solo?'示范画手正在分步展示预绘图案':me?.solved?'先保密，等大家一起揭晓':'答错可再猜 · 第一个猜对得 3 分',w/2,y+69,13,muted,700,'center',w-12)
+  const first=firstSolver(g)
+  const hint=g.solo?'示范画手正在分步展示预绘图案':me?.solved?'先保密，等大家一起揭晓':
+    first?shortName(first)+' 最先猜中 · 其他人猜中得 2 分':'答错可再猜 · 第一个猜对得 3 分'
+  text(hint,w/2,y+69,13,muted,700,'center',w-12)
   return y+91
 }
 
@@ -235,7 +323,7 @@ function seats(ui,g,id,y,a){
     const x=4+i%cols*cell,top=y+Math.floor(i/cols)*54
     const artist=p.id===g.turnId,won=end&&g.winnerIds.includes(p.id)
     const title=(p.id===id?'我 · ':'')+p.name
-    const role=artist?'画手':p.solved?'猜中':p.passed?'放弃':reveal?'未猜中':p.bot?'示范':g.phase==='choose'?'等选词':'猜词中'
+    const role=artist?'画手':p.solved?p.gain===3?'最先猜中':'猜中':p.passed?'放弃':p.bot?'示范':reveal?'未猜中':g.phase==='choose'?'等选词':'猜词中'
     const note=end?(won?'优胜 · ':'')+(p.bot?'示范画手':'猜中 '+p.hits+' 题'):role+(p.gain?' +'+p.gain:'')
     box(x,top,cell-7,47,12,won?yellow:!end&&artist?cream:p.solved&&!end?'#d5f7ea':'#f1eee9',null)
     avatar(p.avatar,x+21,top+24,29,won||p.solved?'happy':undefined,p.id)
@@ -281,7 +369,10 @@ export function sketch(ui,g,id,act,local,refresh,a){
     }
     stream(g,local,act,refresh,a)
   }
-  let y=board(ui,g,myPen,local,refresh,a)
+  const count=g.players.filter(p=>p.solved).length
+  if(count>s.correct||g.phase==='result'&&s.correct==null&&count)s.sparkAt=ui.now
+  s.correct=count
+  let y=board(ui,g,id,me,myPen,local,refresh,a)
   const seconds=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   if(g.phase==='result'){
     if(me&&!me.done){

@@ -2,6 +2,7 @@ import {randomBytes} from 'node:crypto'
 import {requireValid,send} from './room-protocol.js'
 import {giftKind,offerDuration,reactionCooldown,replies,responseCooldown} from './reaction-types.js'
 import {recordExchange} from './social-record.js'
+import {checkSpectator,chorusCount,nudge} from './live-social.js'
 import {persona} from './bot-traits.js'
 import {scheduleReply} from './bots/personality.js'
 
@@ -34,8 +35,20 @@ function collect(room,now){
 
 function publish(room,screens,msg){
   for(const p of room.players)send(p.client,msg)
-  screens.react(room,msg.kind,msg.id,msg.targetId)
+  if(msg.chorus||msg.spectator)screens.react(room,msg.kind,msg.id,msg.targetId,msg)
+  else screens.react(room,msg.kind,msg.id,msg.targetId)
   recordExchange(room,msg)
+}
+
+function gesture(room,screens,player,kind,targetId,now,spectator=false){
+  const msg={type:'react',kind,id:player.id,targetId}
+  if(spectator)msg.spectator=true
+  if(presets.has(kind)){
+    const count=chorusCount(room,player,kind,targetId,now)
+    if(count>=2){msg.chorus=true;msg.count=count}
+  }
+  player.lastReact=now
+  publish(room,screens,msg)
 }
 
 function invite(room,player,kind,targets,now,queue){
@@ -64,13 +77,17 @@ function answer(room,screens,queue,o,now){
 }
 
 export function handleReaction(room,player,request,now,screens){
+  if(request.type==='nudge')return nudge(room,player,request,now)
   const {kind,targetId}=request
   const reply=request.type==='reactReply',round=kind==='roundToast',gift=giftKind(kind)
   requireValid(reply||gift||round||presets.has(kind),'请选择互动表情')
-  requireValid(!active(room)||room.seats.has(player.id),'观战中，下一局可以互动')
+  if(active(room)&&!room.seats.has(player.id)){
+    checkSpectator(room,player,request,now)
+    return gesture(room,screens,player,kind,null,now,true)
+  }
   requireValid(canRespond(room,player),'出局后请安静观战')
   if(reply||round||gift)requireValid(!voting(room),'投票期间不能发送道具')
-  if(reply||round||request.offer===true)requireValid(request.serial===room.serial,'牌桌已更新')
+  if(reply||round||request.offer===true||request.serial!==undefined)requireValid(request.serial===room.serial,'牌桌已更新')
   const queue=collect(room,now)
   if(reply){
     // Kind and target come only from the single-use server record.
@@ -90,8 +107,7 @@ export function handleReaction(room,player,request,now,screens){
     requireValid(!queue.some(o=>o.kind==='roundToast'),'已经有人发起干杯啦')
     requireValid(recipients.some(p=>!p.bot||active(room)&&room.gameId!=='spy'),'等朋友入座后再发起干杯')
   }
-  player.lastReact=now
-  publish(room,screens,{type:'react',kind,id:player.id,targetId:targetId??null})
+  gesture(room,screens,player,kind,targetId??null,now)
   // Clients without the new action use the original one-way protocol.
   if(round||request.offer===true&&replies[kind])invite(room,player,kind,recipients,now,queue)
   else scheduleReply(room,request,player,now)

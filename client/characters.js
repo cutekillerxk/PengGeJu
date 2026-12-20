@@ -17,16 +17,17 @@ function reactions(frame,s,hit){
     const age=now-e.at
     if(age<0||age>=1900||s.quiet&&e.id!==s.session?.id)continue
     const sender=seats.get(e.id)
-    if(!sender)continue
     const target=seats.get(e.targetId)
+    if(!sender&&!target)continue
     const mood=presents[e.kind]
     if(!mood){
-      if(expressions[e.kind])sender.emote={mood:expressions[e.kind],age}
+      if(sender&&expressions[e.kind])sender.emote={mood:expressions[e.kind],age}
+      if(target&&e.chorus&&expressions[e.kind])target.emote={mood:'happy',age}
       continue
     }
     const together=e.kind==='pairedFive'||e.kind==='pairedToast'||e.kind==='joinedToast'
     const fling=mood==='tomato'||mood==='egg'
-    sender.emote={mood:fling?'smirk':mood==='salute'?'salute':'happy',age}
+    if(sender)sender.emote={mood:fling?'smirk':mood==='salute'?'salute':'happy',age}
     if(target&&age>=hit&&e.kind!=='roundToast'){
       target.emote={mood:together?'happy':mood,age:age-hit}
     }

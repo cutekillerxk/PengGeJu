@@ -1,4 +1,5 @@
-import { gifts, socialKind, reactionCooldown, replies, offerDuration, responseCooldown } from '../server/reaction-types.js'
+import { gifts, socialKind, reactionCooldown, replies, offerDuration, responseCooldown, spectatorCooldown, spectatorKinds } from '../server/reaction-types.js'
+import {canCheer,echoPrompt,publicPlay,recentPlay,reminderTarget,spectating} from './live-interaction.js'
 import { drawFlight, drawGift, drawPair } from './gift-art.js'
 import { persona } from '../server/bot-traits.js'
 import {ink, muted, white, yellow} from './draw.js'
@@ -95,16 +96,13 @@ function face(ui, kind, x,y,r) {
 
 // One tap to thank the player who made a public play. During voting the
 // only quick action is a general cheer. A vote never picks a recipient.
-export function quickReaction(room, me) {
+export function quickReaction(room, me, play=publicPlay(room.gameId,room.game)) {
   const g=room.game
   if(!g || g.voided)return null
   const ended=g.phase==='ended'
-  let last
-  if(!ended && room.gameId!=='spy'){
-    if(g.lead?.cards?.length)last=g.lead.id
-    else if(['play','challenge','catch','allIn','raise','save','rescue','gift'].includes(g.lastEvent?.type))last=g.lastEvent.id
-  }
-  const target=last && last!==me && room.players.find(p=>p.id===last && p.playing)
+  const last=play?.id
+  const target=last && last!==me && room.players.find(p=>p.id===last && p.playing&&p.online!==false)
+  if(play?.id===null)return {kind:'clap',label:'默契'}
   if(target)return {kind:'nice',target,label:'赞 '+target.name}
   return ended ? {kind:'nice',label:'喝彩'} : {kind:'cheer',label:'加油'}
 }
@@ -112,11 +110,14 @@ export function quickReaction(room, me) {
 function quickButton(ui,s,a,h,prompt) {
   const {width:w,box,text,hit,avatar,icon}=ui
   const mid=h/2, x=w-182
-  const cooling=Date.now()-(s.lastReaction??0)<reactionCooldown
+  const cooling=Date.now()-(s.lastReaction??0)<(spectating(s)?spectatorCooldown:reactionCooldown)
   const {label,kind,target}=prompt
   box(x,mid-14,54,28,14,cooling?'#cbf3df':kind==='nice'?'#ffe397':'#ddf4ec',null)
   if(cooling)icon('check',x+27,mid,18,'#157757')
-  else if(target){
+  else if(prompt.echo){
+    face(ui,kind,x+14,mid,10)
+    text('+1',x+38,mid,15,ink,900,'center')
+  }else if(target){
     avatar(target.avatar,x+15,mid,21)
     text('赞',x+39,mid,13,ink,900,'center')
   }else{
@@ -167,15 +168,19 @@ function replyButton(ui,s,a,h,{e,p}){
   })
 }
 
-function sendReaction(s,a,kind,targetId) {
-  const now=Date.now()
-  if(now-(s.lastReaction??0)<reactionCooldown)return a.toast('稍等一下再发吧')
+export function sendReaction(s,a,kind,targetId) {
+  const now=Date.now(),watch=spectating(s)
+  if(watch&&(!canCheer(s)||targetId!=null||!spectatorKinds.includes(kind)))return a.toast('此时请安静观战')
+  const cooldown=watch?spectatorCooldown:reactionCooldown
+  if(now-(s.lastReaction??0)<cooldown)return a.toast('稍等一下再发吧')
   s.lastReaction=now
-  const offer=replies[kind]?{offer:true,serial:s.room.serial}:{}
-  a.send({type:'react',kind,targetId:targetId??null,...offer})
+  s.echo=null
+  const serial=s.room.serial==null?{}:{serial:s.room.serial}
+  const offer=replies[kind]?{offer:true}:{}
+  a.send({type:'react',kind,targetId:targetId??null,...serial,...offer})
   a.refresh()
   // The next hand can start while the cool-down is still active.
-  setTimeout(a.refresh,reactionCooldown+20)
+  setTimeout(a.refresh,cooldown+20)
 }
 
 export function header(ui,s,a,h){
@@ -183,24 +188,39 @@ export function header(ui,s,a,h){
   const {width:w,hit,text,icon,box,line}=ui, y=h/2
   const mine=room.players.find(p=>p.id===session.id)
   const dead=room.gameId==='spy' && g?.players.some(p=>p.id===session.id&&!p.alive)
-  ui.allowReact=!g||g.phase==='ended'||(mine?.playing&&!dead)
+  const watch=spectating(s),now=Date.now()
+  ui.allowReact=!watch&&(!dead||g.phase==='ended')
+  const audience=watch&&canCheer(s)
   for(const dy of [-6,0,6])line([6,y+dy,25,y+dy],ink,2.6)
   hit('房间菜单',0,0,39,h,()=>a.open('menu'))
   const game=s.games.find(v=>v.id===room.gameId)
   const title=!g?'等待开局':!mine?.playing?'观战中':game.title
   const chars=[...title].length
   const reply=ui.allowReact&&activeOffer(s)
-  const prompt=!reply&&ui.allowReact&&!s.quiet&&w>=234+chars*15&&quickReaction(room,session.id)
+  const recent=s.recent===undefined?undefined:recentPlay(s,now)??null
+  // A practice table has no other human winner to applaud on the score
+  // strip. Keep its previous one-tap, table-wide cheer.
+  const practiceEnd=g?.phase==='ended'&&!room.settling&&!s.offline&&
+    room.players.some(p=>p.bot)&&room.players.every(p=>p.bot||p.id===session.id)
+  const prompt=!reply&&(g?.phase!=='ended'||practiceEnd)&&(ui.allowReact||audience)&&!s.quiet&&w>=234+chars*15&&
+    (echoPrompt(s,now)||quickReaction(room,session.id,audience?null:recent))
   const edge=w-(reply?202:prompt?192:129)
   const showHand=g&&w>=(prompt?355:333)&&edge>=98+chars*16
   const titleWidth=edge-40-(showHand?55:0)
-  text(title,40,y,Math.min(17,Math.floor(titleWidth/chars)),ink,900,'left',titleWidth)
-  if(showHand)text('第 '+g.handNumber+' 局',edge,y,12,muted,600,'right')
+  const reminder=s.reminder
+  if(reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
+    box(36,y-16,edge-36,32,15,reminder.sent?'#c1f3dc':'#ffe17b',null)
+    ui.avatar(reminder.avatar,52,y,24)
+    text(reminder.sent?'已提醒 '+reminder.name:reminder.name+' 提醒你',70,y,13,ink,800,'left',edge-78)
+  }else{
+    text(title,40,y,Math.min(17,Math.floor(titleWidth/chars)),ink,900,'left',titleWidth)
+    if(showHand)text('第 '+g.handNumber+' 局',edge,y,12,muted,600,'right')
+  }
   if(reply)replyButton(ui,s,a,h,reply)
   else if(prompt)quickButton(ui,s,a,h,prompt)
-  if(ui.allowReact){
+  if(ui.allowReact||audience){
     face(ui,'clap',w-103,y,12)
-    hit('快捷互动',w-124,0,42,h,()=>a.react())
+    hit('快捷互动',w-124,0,42,h,()=>audience?a.open('react'):a.react())
   }
   const cx=w-60
   box(cx-6,y-9,12,12,5,yellow,ink,1.7)
@@ -212,12 +232,51 @@ export function header(ui,s,a,h){
   hit('游戏规则',w-38,0,38,h,()=>a.open('rules',room.gameId))
 }
 
+function audiencePanel(ui,s,a,w){
+  const enabled=canCheer(s)
+  const remain=Math.max(0,Math.ceil((spectatorCooldown-Date.now()+(s.lastReaction||0))/1000))
+  const hint=!enabled?'这个阶段请安静观战':remain?remain+' 秒后可以再次加油':'全桌都能看到，每 5 秒可发一次'
+  return {title:'为全桌加油',height:184,draw(){
+    const width=(w-48)/3
+    for(const [i,kind] of spectatorKinds.entries()){
+      const [,label,color]=faces.find(f=>f[0]===kind)
+      const x=16+i*(width+8)
+      ui.box(x,63,width,72,15,!enabled||remain?'#eeeae2':ui.down===label?color:color+'70',null)
+      face(ui,kind,x+width/2,87,17)
+      ui.text(label,x+width/2,117,14,ink,800,'center',width-6)
+      if(enabled&&!remain)ui.hit(label,x,63,width,72,()=>{a.close();sendReaction(s,a,kind,null)})
+    }
+    ui.text(hint,w/2,158,13,muted,600,'center',w-28)
+  }}
+}
+
+function recentRow(ui,s,a,w,play){
+  const {box,text,hit,avatar}=ui
+  const {target,label}=play
+  const x=w-163,y=89
+  box(16,62,w-32,54,16,'#24203c',null)
+  if(target)avatar(target.avatar,38,y,32)
+  else ui.icon('spark',38,y,25,yellow)
+  text(label,60,y-10,11,'#ffdd7d',700,'left',x-64)
+  text(target?.name||'全桌',60,y+9,14,white,900,'left',x-64)
+  const kinds=target?['nice','shock','laugh']:['clap','nice','laugh']
+  kinds.forEach((kind,i)=>{
+    const word=({nice:'赞',shock:'震惊',laugh:'笑',clap:'鼓掌'})[kind]
+    const action=word+' '+(target?.name||'全桌')
+    const left=x+i*47
+    box(left,y-21,44,42,13,ui.down===action?yellow:'#ffffff1e',null)
+    face(ui,kind,left+22,y,14)
+    hit(action,left,y-21,44,42,()=>{a.close();sendReaction(s,a,kind,target?.id)})
+  })
+}
+
 export function socialPanel(ui,s,a,w){
   const {room,session,modal:m}=s
   if(!room||!session)return null
   const {box,text,hit,avatar,line}=ui
   const mine=session.id
   if(m.type==='react'){
+    if(spectating(s))return audiencePanel(ui,s,a,w)
     const target=room.players.find(p=>p.id===m.arg)
     const directed=target&&target.id!==mine&&!(room.gameId==='spy'&&room.game?.phase==='vote')
     const all=!target&&!(room.gameId==='spy'&&room.game?.phase==='vote')
@@ -229,37 +288,64 @@ export function socialPanel(ui,s,a,w){
       sendReaction(s,a,kind,m.arg)
     })
     const badge=target?.bot?persona(target).label:target?.flair?.title
-    const named=badge?'回应 '+target.name+' · '+badge:target?'回应 '+target.name:'和大家打个招呼'
-    return {title:named,height:directed?469:all?409:347,draw(){
-      if(directed){
-        text('互动道具',17,70,14,ink,800)
-        text('可回应碰杯、击掌或反击',w-17,70,11,muted,500,'right')
-        const gw=cw
-        for(const [i,[kind,label,color]] of gifts.entries()){
-          const x=16+(gw+8)*(i%4),y=85+Math.floor(i/4)*61
-          box(x,y,gw,55,13,ui.down===label?yellow:color,null)
-          drawGift(ui.ctx,kind,x+gw/2,y+18,32)
-          text(label,x+gw/2,y+43,13,ink,800,'center')
-          choose(label,kind,x,y,gw,55)
+    const named=m.recent&&!target?'快捷回应':badge?'回应 '+target.name+' · '+badge:target?'回应 '+target.name:'和大家打个招呼'
+    // Freeze the highlighted player when the sheet opens. The next play
+    // must never silently redirect the gesture already under a finger.
+    const play=all&&m.recent&&!s.quiet&&(!m.recent.id||room.players.some(p=>p.id===m.recent.id&&p.playing&&p.online))
+      ?m.recent:null
+    const nudge=room.players.find(p=>p.id===m.nudgeId&&(!m.arg||p.id===m.arg))
+    const strip=play?63:0, extra=nudge?50:0
+    return {title:named,height:(directed?469:all?409:347)+strip+extra,draw(){
+      if(play)recentRow(ui,s,a,w,play)
+      if(nudge){
+        const y=63+strip,enabled=reminderTarget(s,Date.now())?.id===nudge.id
+        const label='提醒 '+nudge.name
+        box(16,y,w-32,42,14,!enabled?'#f2f0eb':ui.down===label?yellow:'#dcf4ee',null)
+        avatar(nudge.avatar,40,y+21,28)
+        text(enabled?label:'本次提醒已失效',62,y+21,14,enabled?ink:muted,800,'left',w-172)
+        if(enabled){
+          text('仅对方可见',w-29,y+21,12,'#16715f',700,'right')
+          hit(label,16,y,w-32,42,()=>{
+            a.close()
+            if(reminderTarget(s,Date.now())?.id===nudge.id)
+              a.send({type:'nudge',serial:room.serial,decision:room.game.decision,targetId:nudge.id})
+          })
         }
-        text('快捷表情',17,221,14,ink,800)
-        line([88,221,w-18,221],'#e3ded5',1)
-      }else if(all){
-        const label='全桌干杯'
-        box(16,64,w-32,52,14,ui.down===label?yellow:'#ffde8b',ink,1.7,2)
-        drawGift(ui.ctx,'toast',46,90,43)
-        text(label,77,90,16,ink,900)
-        text('邀大家加入',w-29,90,12,ink,700,'right')
-        choose(label,'roundToast',16,64,w-32,52)
       }
-      for(const [i,[kind,label,color]] of faces.entries()){
-        const left=16+(cw+8)*(i%cols),top=(directed?236:all?129:66)+Math.floor(i/cols)*(directed?55:67)
-        const h=directed?49:60
-        box(left,top,cw,h,13,ui.down===label?color:color+'48',null)
-        face(ui,kind,left+cw/2,top+(directed?16:20),directed?11.5:14)
-        text(label,left+cw/2,top+(directed?37:46),directed?12:13,ink,800,'center',cw-4)
-        choose(label,kind,left,top,cw,h)
+      const body=()=>{
+        if(directed){
+          text('互动道具',17,70,14,ink,800)
+          text('可回应碰杯、击掌或反击',w-17,70,11,muted,500,'right')
+          const gw=cw
+          for(const [i,[kind,label,color]] of gifts.entries()){
+            const x=16+(gw+8)*(i%4),y=85+Math.floor(i/4)*61
+            box(x,y,gw,55,13,ui.down===label?yellow:color,null)
+            drawGift(ui.ctx,kind,x+gw/2,y+18,32)
+            text(label,x+gw/2,y+43,13,ink,800,'center')
+            choose(label,kind,x,y,gw,55)
+          }
+          text('快捷表情',17,221,14,ink,800)
+          line([88,221,w-18,221],'#e3ded5',1)
+        }else if(all){
+          const label='全桌干杯'
+          box(16,64,w-32,52,14,ui.down===label?yellow:'#ffde8b',ink,1.7,2)
+          drawGift(ui.ctx,'toast',46,90,43)
+          text(label,77,90,16,ink,900)
+          text('邀大家加入',w-29,90,12,ink,700,'right')
+          choose(label,'roundToast',16,64,w-32,52)
+        }
+        for(const [i,[kind,label,color]] of faces.entries()){
+          const left=16+(cw+8)*(i%cols),top=(directed?236:all?129:66)+Math.floor(i/cols)*(directed?55:67)
+          const h=directed?49:60
+          box(left,top,cw,h,13,ui.down===label?color:color+'48',null)
+          face(ui,kind,left+cw/2,top+(directed?16:20),directed?11.5:14)
+          const font=Math.min(directed?12:13,Math.floor((cw-4)/[...label].length))
+          text(label,left+cw/2,top+(directed?37:46),font,ink,800,'center',cw-4)
+          choose(label,kind,left,top,cw,h)
+        }
       }
+      if(strip||extra)ui.within(0,strip+extra,body)
+      else body()
     }}
   }
   if(m.type!=='scores')return null
@@ -372,7 +458,7 @@ export function reactions(ui,s,width,height,time,reduce){
   const {ctx,box,text,dot}=ui
   let moving=false
   s.bubbles=s.bubbles.filter(v=>time-v.at<2050||v.offer?.until>time)
-  if(!s.bubbles.length||s.modal||!s.room)return false
+  if(!s.bubbles.length||s.modal||!s.room||ui.clock?.active&&ui.clock.seconds<=3)return false
   const flights=s.bubbles.filter(v=>socialKind(v.kind))
   if(flights.length)moving=giftEffects(ui,s,flights,width,height,time,reduce)
   const [m,...others]=reactionGroups(s.bubbles.filter(v=>!socialKind(v.kind)))
@@ -382,7 +468,7 @@ export function reactions(ui,s,width,height,time,reduce){
   const preset=faces.find(f=>f[0]===m.kind)
   if(!p||!preset)return moving
   const elapsed=time-m.at
-  const start=ui.seats.get(m.id)||{x:width*.5,y:height*.74,r:16}
+  const start=ui.seats.get(m.id)||{x:width*.5,y:(ui.safeTop||0)+66,r:16}
   const end=ui.seats.get(m.targetId)||start
   const top=(ui.safeTop||0)+6
   const bottom=Math.max(top+52,Math.min((ui.safeBottom||height)-54,ui.clockRect?.y-5||height))
@@ -394,12 +480,13 @@ export function reactions(ui,s,width,height,time,reduce){
     const x=Math.max(18,Math.min(width-18,from?from.x+from.r-1:width/2+(i?23:-23)))
     const y=clampY(from?from.y-from.r:top+73,20)
     face(ui,group.kind,x,y,13)
-    if(group.senders.length>1){
+    if(group.chorus&&group.count>=2){
       dot(x-10,y+9,8,ink)
-      text(group.senders.length,x-10,y+9,10,white,800,'center')
+      text(group.count,x-10,y+9,10,white,800,'center')
     }
   }
-  if(!reduce&&elapsed<430&&end!==start&&m.senders.length===1){
+  const chorus=m.chorus&&m.count>=2
+  if(!reduce&&!chorus&&elapsed<430&&end!==start&&m.senders.length===1){
     // A short trail ties the sender and recipient together even across a
     // narrow table. Keep the leading face out of the system menu area.
     const t=elapsed/430
@@ -413,9 +500,8 @@ export function reactions(ui,s,width,height,time,reduce){
     }
     return true
   }
-  const group=m.senders.length>1
-  const phrase=p.name+(group?'等 '+m.senders.length+' 人':'')+(to?' → '+to.name:'')
-  const bw=Math.min(width-16,Math.max(157,65+[...phrase].length*12))
+  const phrase=(m.spectator?'观众 · ':'')+p.name+(to?' → '+to.name:'')
+  const bw=Math.min(width-16,chorus?202:Math.max(157,65+[...phrase].length*12))
   const x=Math.max(8,Math.min(width-bw-8,end.x-bw*.5))
   // Keep the action summary and timer visible above the poker felt.
   const minY=ENABLE_POKER&&s.room.gameId==='poker'&&s.room.game?top+96:top
@@ -428,10 +514,23 @@ export function reactions(ui,s,width,height,time,reduce){
     ctx.translate(0,-(1-fade)*6)
     moving=moving||fade<1
   }
-  box(x,y,bw,48,15,white,ink,1.5,2)
-  face(ui,m.kind,x+25,y+24,16)
-  text(phrase,x+49,y+13,11,muted,600,'left',bw-57)
-  text(preset[1]+(group?' ×'+m.senders.length:''),x+49,y+32,15,ink,900,'left',bw-56)
+  if(chorus){
+    const t=reduce||ui.lowFx?1:Math.min(1,elapsed/580)
+    const bounce=Math.sin(t*Math.PI)
+    moving=moving||t<1
+    box(x,y,bw,45,20,ink,'#ffdf8d',2,2)
+    face(ui,m.kind,x+25,y+22,15+bounce*3)
+    text(to?'送给 '+to.name:'全桌一起',x+48,y+13,11,'#f7e8ca',700,'left',bw-107)
+    text(preset[1],x+48,y+30,14,white,900,'left',bw-106)
+    box(x+bw-54,y+6,48,33,15,yellow,null)
+    text(m.count+' 人',x+bw-30,y+23,15,ink,900,'center',42)
+    for(const d of [-1,1])ui.icon('spark',x+25+d*(15+bounce*4),y+22+d*10,8+bounce*4,white)
+  }else{
+    box(x,y,bw,48,15,white,ink,1.5,2)
+    face(ui,m.kind,x+25,y+24,16)
+    text(phrase,x+49,y+13,11,muted,600,'left',bw-57)
+    text(preset[1],x+49,y+32,15,ink,900,'left',bw-56)
+  }
   ctx.restore()
   return moving
 }

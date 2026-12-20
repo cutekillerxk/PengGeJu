@@ -17,6 +17,7 @@ import { enroll, watch, seating } from './seating.js'
 import { clearPoll, nextPlan, nextRequest } from './next-round.js'
 import { festivalView, festivalRequest, checkStage, beginStage } from './festival.js'
 import { predict, predictionView } from './prediction.js'
+import {canWatchCheer} from './live-social.js'
 import { handleReaction, flushReactions } from './reaction-service.js'
 import { createRuntime, MAINTENANCE_MS } from './runtime.js'
 import { games, deal, profile } from './game-registry.js'
@@ -118,6 +119,8 @@ function sendViews(room, now, only) {
       room: { code, hostId, gameId, players: info, game: view, uno: room.uno, settingsVersion, festival,
         serial:room.serial, botLevel:room.botLevel, rotation:room.rotation, partyCount:room.party.count(room),
         ...(next ? {next:{...next, mine:room.nextVotes?.get(id) ?? null}} : {}),
+        ...(settlementRetry.has(room)?{settling:true}:{}),
+        ...(canWatchCheer(room,player)?{canCheer:true}:{}),
         prediction:predictionView(room,player),
         ...(gameId === 'sync' ? {syncSettings:syncSettingsView(room,id)} : {}),
         ...(gameId === 'spy' ? {spySettings: id === hostId ? room.spySettings :
@@ -439,7 +442,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       for(const p of room.players)send(p.client,{type:'warning',serial:room.serial,id:player.id,card,text:'警告一次'})
       return
     }
-    if (type === 'react' || type === 'reactReply') return handleReaction(room,player,request,now,screens)
+    if (type === 'react' || type === 'reactReply' || type === 'nudge') return handleReaction(room,player,request,now,screens)
     if (type === 'extend') {
       const g = room.game
       requireValid(canExtend(room, player.id, now) && request.deadline === g.deadline, '当前无法加时')

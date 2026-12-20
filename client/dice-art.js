@@ -18,13 +18,14 @@ function dots(ui,face,side,isFront=true) {
 // Adjacent faces follow one right-handed mould: opposite faces sum to 7.
 // Each basis vector contains screen X/Y and distance along the viewing axis.
 const right=[0,3,3,6,1,3,4], bottom=[0,5,1,5,5,6,5]
-export function die(ui,x,y,side,face,{angle=0,tilt=.21,selected=false,flat=false}={}) {
+export function die(ui,x,y,side,face,{angle=0,tilt=.21,selected=false,flat=false,dim=false}={}) {
   const {ctx,box}=ui
   ctx.save()
   ctx.translate(x,y)
   if(angle)ctx.rotate(angle)
   const h=side/2, r=side*.19, thick=Math.max(1,side*.05)
-  const faceFill=selected?'#ffdf73':'#fffdf5'
+  const faceFill=selected?'#ffdb57':dim?'#e6e6ed':'#fffdf5'
+  if(dim)ctx.globalAlpha*=.69
   if(flat || ui.lowFx || !ctx.transform) {
     box(-h,-h,side,side+2,r,selected?'#df973a':'#c1b5cf',ink,thick)
     box(-h,-h,side,side,r,faceFill,ink,thick)
@@ -106,5 +107,17 @@ export function cup(ui,x,y,size,sway,lift) {
   ellipse(ctx,0,34,51,13,'#100e236b')
   ctx.translate(sway,-lift)
   shell(ui,sway*.012)
+  ctx.restore()
+}
+
+// Rise and recede inside the player's own lane.
+export function liftCup(ui,x,y,h,t){
+  const {ctx}=ui
+  ctx.save()
+  ctx.translate(x+h*t*.18,y-h*t*.4)
+  const scale=.83*h*(1-.84*t)/100
+  ctx.scale(scale,scale)
+  ctx.globalAlpha*=1-t**3
+  shell(ui,t*.3)
   ctx.restore()
 }

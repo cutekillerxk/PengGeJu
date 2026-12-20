@@ -132,9 +132,10 @@ function boom({x,y}){
 export function screenEffects(){
   const motion=$('motion'),media=matchMedia('(prefers-reduced-motion: reduce)')
   const notice=$('notice'),canvas=$('fx'),ctx=canvas.getContext('2d')
-  let reduced,frame=0,pending=[],timer,priorityUntil=0
+  let reduced,frame=0,pending=[],timer,delayedChorus,priorityUntil=0
   function clear(){
     clearTimeout(timer)
+    clearTimeout(delayedChorus)
     priorityUntil=0
     notice.hidden=true
     notice.replaceChildren()
@@ -186,7 +187,10 @@ export function screenEffects(){
   }
   function announce({title,p,style,mood},priority){
     if(document.hidden||!priority&&performance.now()<priorityUntil)return
-    if(priority)priorityUntil=performance.now()+1000
+    if(priority){
+      clearTimeout(delayedChorus)
+      priorityUntil=performance.now()+1000
+    }
     clearTimeout(timer)
     notice.replaceChildren()
     notice.className=style
@@ -243,7 +247,22 @@ export function screenEffects(){
         const scale=parseFloat(getComputedStyle(document.documentElement).fontSize)/10
         queue((ctx,t)=>drawFlight(ctx,msg.kind,from,to,t,scale),1450)
       }
-    }else if(phrases.has(msg.kind))announce({...format(phrases.get(msg.kind),p,'mint'),mood:msg.kind})
+    }else if(phrases.has(msg.kind)){
+      const phrase=phrases.get(msg.kind)
+      if(msg.chorus&&msg.count>=2){
+        const show=()=>announce({...format(msg.count+' 人一起 · '+phrase,target,'chorus'),mood:'happy'})
+        // Finish the gameplay cue first. A growing chorus replaces its
+        // pending count instead of building a queue behind it.
+        clearTimeout(delayedChorus)
+        const delay=priorityUntil-performance.now()
+        if(delay>0)delayedChorus=setTimeout(show,delay+22)
+        else show()
+        if(!reduced&&msg.count===2)queue(volley(17,target&&locate(target.id)||undefined),900)
+      }else{
+        const label=(msg.spectator?'观众 · ':'')+phrase+(target?' → '+target.name:'')
+        announce({...format(label,p,'mint'),mood:msg.kind})
+      }
+    }
   }
   function salute(){
     if(!reduced&&!document.hidden)queue(volley(86),2150)

@@ -184,6 +184,9 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 #notice .words{max-width:9.3rem;flex-shrink:0}
 #notice .words:only-child{max-width:16rem}
 #notice.mint{background:var(--mint)}
+#notice.chorus{color:#241d3c;background:linear-gradient(116deg,#fff5c0,#ffcf62);border:2px solid #fff4b0}
+#notice.chorus .words{max-width:14rem}
+#notice.chorus:after{content:"✦";font-size:1.3em}
 #notice.blast,#notice.boom{background:#ff8a78}
 #notice.chips{background:#fedd62}
 #notice.chips:after,#notice.blast:after,#notice.boom:after{content:"✦";font-size:1.6em}
@@ -287,7 +290,7 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 .award-reason{font-size:1.46rem;line-height:1.36;max-width:100%;overflow-wrap:anywhere;color:#fff3cb}
 .stage-note{position:absolute;bottom:1.42rem;font-size:1.05rem;color:#e6d4ff}
 @media(orientation:portrait){
-  #tools{justify-content:center;width:100%;padding-bottom:.65rem}
+  #tools{justify-content:center;flex-wrap:wrap;width:100%;padding-bottom:.65rem}
   header{min-height:9rem;padding-top:.4rem}
   #notice{top:2.35rem;left:51%;font-size:1.23rem}
   #notice:not([hidden]){z-index:6}

@@ -126,6 +126,9 @@ async function exercise(browser, device, width, height) {
         await press(button('送花'))
         assert.match(await page.locator('#notice').textContent(),/送花/)
         assert.equal(await page.locator('#fx').isHidden(),true)
+        await press(button('喝彩'))
+        assert.match(await page.locator('#notice').textContent(),/3 人一起/)
+        assert.equal(await page.locator('#fx').isHidden(),true)
         await press(button('开启动效'))
       }else if(scene==='scores'){
         assert.deepEqual(await page.locator('.place').allTextContents(),['1','2','3','3','5','6'])

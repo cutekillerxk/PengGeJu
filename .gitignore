@@ -24,6 +24,9 @@
 /docs/*
 !/docs/preview.png
 !/docs/dice-table.png
+!/docs/dice-reveal.png
+!/docs/live-spotlight.png
+!/docs/live-chorus.png
 !/docs/sketch-table.png
 !/docs/sketch-screen.png
 !/docs/characters.png

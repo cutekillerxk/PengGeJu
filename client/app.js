@@ -8,7 +8,8 @@ import {table} from './table.js'
 import {dialogs} from './dialogs.js'
 import {celebrate} from './celebrate.js'
 import {ruleChange} from './uno-room.js'
-import {reactions,offerReaction} from './social.js'
+import {reactions,offerReaction,sendReaction} from './social.js'
+import {clearLive,liveChange,rememberEcho,receiveNudge,recentPlay,spectating,reminderTarget} from './live-interaction.js'
 import {characterFrame,characterTick} from './characters.js'
 import {frameBudget} from './frame-budget.js'
 import {socialKind} from '../server/reaction-types.js'
@@ -52,7 +53,7 @@ export function run(platform){
     vibration:!!platform.vibrate&&storage.get('vibration')!=='off',
     profile:validOld?{avatar:old.avatar,name:oldName}:{avatar,name:randomName(avatar)},
     modal:null,skew:0,local:{},modalScroll:0,modalLimit:0,
-    bubbles:[],quiet:storage.get('quiet')==='on',tour:null,
+    bubbles:[],recent:null,echo:null,reminder:null,quiet:storage.get('quiet')==='on',tour:null,
     reducedMotion:motion?motion==='reduced':!!platform.reducedMotion
   }
   let socket,retry,delay=500,lastReply=0,connecting=false,awaiting=false,hidden=false
@@ -190,7 +191,9 @@ export function run(platform){
       ui.text(timeoutNote.label,W/2,top+22,14,white,800,'center',bw-12)
       announcement=timeoutNote.label
     }
-    if(!announcement&&reminder&&ui.clock?.seconds<=3)announcement=reminder
+    if(!announcement&&!s.modal&&s.reminder?.until>now&&!s.reminder.sent)
+      announcement=s.reminder.name+' 提醒你，轮到你啦'
+    if(reminder&&ui.clock?.seconds<=3)announcement=reminder
     const msg=note||((!s.online&&s.room)||awaiting?'正在重新连接…':'')
     if(msg){
       const w=Math.min(W-22,Math.max(172,[...msg].length*15+48))
@@ -225,6 +228,7 @@ export function run(platform){
   function coverPrivate(){
     clearHighlight(ui);clearStage(ui)
     s.bubbles=[]
+    clearLive(s)
     timeoutNote=null
     coverCards(s)
   }
@@ -270,7 +274,7 @@ export function run(platform){
     cancel()
     clearMotion(ui);clearHighlight(ui);clearStage(ui)
     alerts.key=null;timeoutNote=null
-    s.display=null;s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];s.library=null
+    s.display=null;s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];clearLive(s);s.library=null
     s.returning=''
     session.set('seat','')
     awaiting=false;coverOnRestore=false;scrollY=0
@@ -334,9 +338,17 @@ export function run(platform){
     },
     react(id){
       if(!ui.allowReact)return toast('观战时可以查看本房战绩')
-      open('react',id===s.session?.id?null:id)
+      const now=Date.now()
+      open('react',id===s.session?.id||spectating(s)?null:id)
+      s.modal.recent=recentPlay(s,now)
+      s.modal.nudgeId=reminderTarget(s,now)?.id
+    },
+    cheer(targetId){
+      if(!ui.allowReact||s.room?.game?.phase!=='ended')return
+      sendReaction(s,a,'nice',targetId)
     },
     toggleQuiet(){
+      clearLive(s)
       s.quiet=!s.quiet
       s.bubbles=[]
       storage.set('quiet',s.quiet?'on':'off')
@@ -469,6 +481,14 @@ export function run(platform){
         setTimeout(refresh,1900)
         setTimeout(refresh,2250)
       }
+    }else if(msg.type==='nudge'){
+      if(!hidden&&!awaiting&&!s.modal&&s.online){
+        const reminder=receiveNudge(s,msg,lastReply)
+        if(reminder){
+          if(!reminder.sent)buzz(23)
+          setTimeout(refresh,2120)
+        }
+      }
     }else if(msg.type==='reactOffer'){
       if(!hidden&&!s.quiet&&s.room&&s.online&&!awaiting)offerReaction(s,msg,lastReply,refresh)
     }else if(msg.type==='react'){
@@ -476,6 +496,10 @@ export function run(platform){
           !(s.room.gameId==='spy'&&s.room.game?.phase==='vote'&&socialKind(msg.kind))){
         const reaction={...msg,at:lastReply}
         s.bubbles.push(reaction)
+        if(!socialKind(msg.kind)){
+          rememberEcho(s,msg,lastReply)
+          if(s.echo)setTimeout(refresh,3620)
+        }
         if(socialKind(msg.kind)){
           // The landing sound follows the visible effect and cannot fire on another table.
           if(msg.id===s.session?.id||msg.targetId===s.session?.id||msg.kind==='roundToast'){
@@ -487,7 +511,10 @@ export function run(platform){
             },s.reducedMotion?0:560)
           }
           setTimeout(refresh,1710)
-        }else if(s.sound&&msg.id!==s.session?.id&&msg.targetId===s.session?.id&&!s.modal)platform.sound('praise')
+        }else if(s.sound&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
+          if(msg.chorus&&msg.count===2)platform.sound('highfive')
+          else if(msg.id!==s.session?.id&&msg.targetId===s.session?.id)platform.sound('praise')
+        }
         if(s.bubbles.length>24)s.bubbles.shift()
         setTimeout(refresh,440)
         setTimeout(refresh,1840)
@@ -518,6 +545,7 @@ export function run(platform){
       if(self(prev)?.invited===false&&self(room)?.invited)toast('房主邀请你上桌，点「上桌与观战」加入')
       const event=feedback(old,g,s.session.id)
       const mute=hidden||resuming||['screen','invite'].includes(s.modal?.type)||!old&&g?.decision>0
+      liveChange(s,prev,room,lastReply,mute)
       const effect=stageChange(ui,s,prev,room,lastReply,mute)
       if(!g&&s.sound&&effect)platform.sound(effect)
       const highlight=updateHighlight(ui,s,prev,room,lastReply,mute)
@@ -554,7 +582,10 @@ export function run(platform){
         else if(tone)platform.sound(tone)
       }
       if(gesture && !g && old)cancel()
-      if(!sameTable||room.serial!==prev?.serial||!!old!==!!g||resuming)s.bubbles=[]
+      if(!sameTable||room.serial!==prev?.serial||!!old!==!!g||resuming){
+        s.bubbles=[]
+        if(s.modal?.type==='react')close()
+      }
       else if(room.gameId==='spy'&&g?.phase==='vote')s.bubbles=s.bubbles.filter(m=>!socialKind(m.kind))
       if(!resuming&&g&&g.deadline>old?.deadline&&g.turnId===old?.turnId&&g.phase===old.phase&&g.seq===old.seq&&old.canExtend&&!g.canExtend){
         // A toast at the bottom would hide the action buttons.
@@ -675,7 +706,7 @@ export function run(platform){
         cancel()
         clearMotion(ui);ui.characters=null
         connecting=false;s.online=false;s.ping=null;awaiting=false
-        clearHighlight(ui);clearStage(ui);s.bubbles=[]
+        clearHighlight(ui);clearStage(ui);clearLive(s);s.bubbles=[]
         s.returning='';s.resumeRooms=[]
         if(s.modal?.type==='issueKey')s.modal.sent=false
         clearTimeout(retry)
@@ -708,7 +739,7 @@ export function run(platform){
     cancel()
     ui.characters=null
     platform.sound?.stop?.()
-    if(['showKey','showCard','teamSignal'].includes(s.modal?.type))close()
+    if(['showKey','showCard','teamSignal','react'].includes(s.modal?.type))close()
     s.notice=null;clearMotion(ui);clearHighlight(ui);clearStage(ui)
     coverPrivate()
     ui.targets=[]

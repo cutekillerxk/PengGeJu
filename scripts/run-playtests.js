@@ -13,7 +13,7 @@ const scripts = {
   gifts: 'gift-playtest.js',
   'spy-bots': 'spy-practice-playtest.js', bots: 'bot-playtest.js', uno: 'uno-playtest.js',
   'ddz-bots': 'ddz-bot-playtest.js', ddz: 'ddz-playtest.js', fuse: 'fuse-playtest.js',
-  exchange: 'exchange-playtest.js', feel: 'feel-playtest.js', motion: 'motion-playtest.js', account: 'account-playtest.js', 'spy-library': 'spy-library-playtest.js',
+  live: 'live-playtest.js', exchange: 'exchange-playtest.js', feel: 'feel-playtest.js', motion: 'motion-playtest.js', account: 'account-playtest.js', 'spy-library': 'spy-library-playtest.js',
   'ddz-selection': 'ddz-selection-playtest.js', clock: 'clock-playtest.js', 'poker-help': 'poker-help-playtest.js',
   'poker-social': 'poker-social-playtest.js', play: 'playtest.js', party: 'party-playtest.js',
   wechat: 'wechat-smoke.js', practice: 'practice-playtest.js', tour: 'tour-playtest.js',

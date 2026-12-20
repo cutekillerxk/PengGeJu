@@ -97,10 +97,13 @@ export function createScreens(rooms, clock) {
   }
 
   // Ephemeral events are never queued or replayed to a newly paired display.
-  function react(room,kind,id,targetId) {
+  function react(room,kind,id,targetId,effect) {
     const link=bindings.get(room)
     if(!link?.client || link.host.id!==room.hostId || link.client.bufferedAmount>65536)return
-    send(link.client,{type:'screenReact',serial:room.serial,kind,id:link.ids(id),targetId:link.ids(targetId)})
+    const msg={type:'screenReact',serial:room.serial,kind,id:link.ids(id),targetId:link.ids(targetId)}
+    if(effect?.spectator)msg.spectator=true
+    if(effect?.chorus){msg.chorus=true;msg.count=effect.count}
+    send(link.client,msg)
   }
 
   function control(room, host, action, now, requestedView) {
