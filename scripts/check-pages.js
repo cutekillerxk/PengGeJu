@@ -108,12 +108,38 @@ async function exercise(browser, device, width, height) {
     await press(page.getByRole('link',{name:'大屏演示'}))
     await page.waitForURL(base+'screen/')
     const scenes=page.getByRole('combobox')
-    for(const scene of [...games.map(([id])=>id),'recap']){
+    const stages={recap:'.story',scores:'.score-row',awards:'.award-title'}
+    for(const scene of [...games.map(([id])=>id),...Object.keys(stages)]){
       await scenes.selectOption(scene)
-      await page.locator(scene==='recap'?'.story':'.subject').waitFor()
+      await page.locator(stages[scene]||'.subject').first().waitFor()
       await inspect(page,device+' 大屏 '+scene)
-      await page.waitForTimeout(570)
+      await page.waitForTimeout(scene==='scores'?1600:680)
       await screenshot('screen-'+scene)
+      if(scene==='poker'){
+        await press(button('送花'))
+        await page.locator('#fx').waitFor({state:'visible'})
+        assert.match(await page.locator('#notice').textContent(),/送花/)
+        await page.waitForTimeout(370)
+        await screenshot('screen-gift')
+        await press(button('减弱动效'))
+        await press(button('送花'))
+        assert.match(await page.locator('#notice').textContent(),/送花/)
+        assert.equal(await page.locator('#fx').isHidden(),true)
+        await press(button('开启动效'))
+      }else if(scene==='scores'){
+        assert.deepEqual(await page.locator('.place').allTextContents(),['1','2','3','3','5','6'])
+        await press(button('下一幕'))
+        assert.deepEqual(await page.locator('.place').allTextContents(),['7','8'])
+      }else if(scene==='awards'){
+        assert.equal(await page.locator('.award-title').textContent(),'全场 MVP')
+        await press(button('下一幕'))
+        assert.equal(await page.locator('.award-name').count(),2)
+        await press(button('下一幕'))
+        await press(button('下一幕'))
+        assert.equal(await page.locator('.award-name').count(),3)
+        await page.waitForTimeout(850)
+        await screenshot('screen-tied')
+      }
     }
     await press(page.getByRole('link',{name:'返回'}))
     await page.waitForURL(base)
@@ -182,7 +208,7 @@ try {
   await exercise(browser, 'desktop', 1440, 900)
   await exercise(browser, 'mobile', 390, 844)
   assert.deepEqual(issues, [])
-  console.log('通过桌面、手机共十二次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
+  console.log('通过桌面、手机的大屏积分、颁奖、送花与弱动效检查，以及十二次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
 } finally {
   try { await browser?.close() } finally { server.close() }
 }

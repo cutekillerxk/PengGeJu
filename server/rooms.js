@@ -15,6 +15,7 @@ import { openSpyLibrary, LibraryError } from './spy-library.js'
 import { createPartyService } from './party.js'
 import { enroll, watch, seating } from './seating.js'
 import { clearPoll, nextPlan, nextRequest } from './next-round.js'
+import { festivalView, festivalRequest, checkStage, beginStage } from './festival.js'
 import { predict, predictionView } from './prediction.js'
 import { giftKind, reactionCooldown } from './reaction-types.js'
 import { createRuntime, MAINTENANCE_MS } from './runtime.js'
@@ -92,6 +93,7 @@ function sendViews(room, now, only) {
     score: 0, ...player.scores?.[gameId], ...pokerInfo(room,player),
   }))
   const next = nextPlan(room, games)
+  const festival = festivalView(room, next)
   // Generate each view independently. Tokens, private cards and role assignments
   // must never be included in a shared snapshot.
   for (const player of players) {
@@ -113,7 +115,7 @@ function sendViews(room, now, only) {
     }
     send(client, {
       type: 'state', now,
-      room: { code, hostId, gameId, players: info, game: view, uno: room.uno, settingsVersion,
+      room: { code, hostId, gameId, players: info, game: view, uno: room.uno, settingsVersion, festival,
         serial:room.serial, botLevel:room.botLevel, rotation:room.rotation, partyCount:room.party.count(room),
         ...(next ? {next:{...next, mine:room.nextVotes?.get(id) ?? null}} : {}),
         prediction:predictionView(room,player),
@@ -199,6 +201,7 @@ function updateSettings(room, request) {
 }
 
 function start(room, now) {
+  checkStage(room)
   requireValid(!room.game || room.game.phase === 'ended', '当前游戏还没结束')
   const { min, max } = games.get(room.gameId)
   const players = fitBots(room)
@@ -225,6 +228,7 @@ function start(room, now) {
   room.seats = new Set(seated.map(p => p.id))
   games.get(room.gameId).started?.(room)
   room.handNumber = handNumber
+  beginStage(room)
   room.party.start(room,now)
   planBots(room, now)
 }
@@ -276,6 +280,8 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       continue
     }
     Object.assign(room,{meter,party,library,store,botJobs:[],nextIds:[...enabled]})
+    // A newly restricted build may no longer offer every planned game.
+    if (room.festival?.plan.some(id=>!enabled.has(id))) delete room.festival
     // Legacy two-pile deals cannot resume with a different roster and deck.
     if(room.gameId==='fuse'&&room.game?.piles)resetLobby(room)
     if (room.game?.phase==='ended') settle(room,clock())
@@ -401,7 +407,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     }
     requireValid(session, '请先加入房间')
     const { room, player } = session
-    if (type === 'screen') return screens.control(room, player, request.action, now)
+    if (type === 'screen') return screens.control(room, player, request.action, now, request.view)
     requireValid(room.restoreAt==null || ['party','recap','leave'].includes(type),'正在等待原玩家恢复对局')
     requireValid(!settlementRetry.has(room) || ['party','recap','leave'].includes(type),'请等待本局保存完成')
     if (type==='party') return send(client,{type,code:room.code,report:party.view(room)})
@@ -448,6 +454,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       requireValid(player.lastReact == null || now - player.lastReact >= reactionCooldown, '稍等一下再发吧')
       player.lastReact = now
       for (const p of room.players) send(p.client, { type, kind, id: player.id, targetId: targetId ?? null })
+      screens.react(room,kind,player.id,targetId)
       scheduleReply(room,request,player,now)
       return
     }
@@ -462,10 +469,18 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     }
     if (type === 'predict') {
       predict(room, player, request, now)
+      if(room.festival){
+        room.match.observers ??= new Map()
+        room.match.observers.set(identity(player), {...profile(player),uid:player.uid})
+      }
       room.store?.mark(room)
       return sendViews(room, now, player)
     }
-    if (type === 'next') {
+    if (type === 'festival') {
+      const target=festivalRequest(room,player,request)
+      if (target) changeGame(room,target)
+    } else if (type === 'next') {
+      requireValid(!room.festival,'请通过聚会赛程安排下一轮')
       const candidate = nextRequest(room, player, request, games)
       if (candidate) {
         if (candidate.ready) start(room, now)
@@ -583,6 +598,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       } else if (type === 'lobby') {
         resetLobby(room)
       } else if (type === 'switch') {
+        requireValid(!room.festival,'请通过聚会赛程更换游戏')
         checkVersion(room,request)
         requireValid(!room.game, '请先返回大厅')
         requireValid(enabled.has(request.gameId), '此游戏当前未开放')
@@ -665,7 +681,8 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     const saveAll=store && now-checkpoint>=30_000
     if (saveAll) checkpoint=now
     for (const room of rooms.values()) {
-      flushReply(room,now)
+      const reply=flushReply(room,now)
+      if(reply)screens.react(room,reply.kind,reply.id,reply.targetId)
       if (settlementRetry.has(room)) {
         if (now>=settlementRetry.get(room)) broadcast(room,now)
         if (settlementRetry.has(room)) continue

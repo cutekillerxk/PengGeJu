@@ -1,4 +1,5 @@
 import { games } from './game-registry.js'
+import { completeStage } from './festival.js'
 import { randomBytes } from 'node:crypto'
 import { START as pokerStart } from './games/poker.js'
 import { settlementQueue } from './settlements.js'
@@ -289,6 +290,7 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
     if (!hand.finished) {
       observe(room, now)
       const rows = summarize(data, hand, game, results, now)
+      completeStage(room, hand, data.recent[0].players)
       queue.submit(hand.id, hand.gameId, hand.mode, rows, now, data.gathering)
       data.current = { id: hand.id, finished: true }
     }

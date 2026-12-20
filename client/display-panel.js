@@ -13,6 +13,29 @@ export function screenPanel(ui,s,a,w,platform){
     a.toast(ok?'已复制大屏网址，不含配对码':'复制失败，可从首页打开聚会大屏')
   }
   const mid=w/2, inner=w-40
+  const f=s.room.festival
+  if(live&&f&&f.phase!=='free'){
+    const remote=[
+      ['table','实时牌桌'],['scores','聚会积分榜'],
+      ['recap','精彩回顾'],['awards','颁奖典礼'],
+    ]
+    return {title:'聚会大屏',height:406,draw(){
+      box(20,63,inner,72,16,mode==='live'?'#baf2dd':'#e3dcff',ink,1.8)
+      text(mode==='live'?'大屏已连接':'等待大屏重新连接',mid,86,17,ink,900,'center')
+      const view=remote.find(([id])=>state.view===id)?.[1]||'实时牌桌'
+      text('正在播放 · '+view,mid,112,13,ink,600,'center')
+      text('遥控播放',21,164,15,ink,800)
+      const bw=(inner-12)/2
+      for(const [i,[id,name]] of remote.entries()){
+        const available=id==='table'||canReview&&(id!=='awards'||f.phase==='awards')
+        button(name,20+i%2*(bw+12),187+Math.floor(i/2)*57,bw,44,()=>{
+          a.send({type:'screen',action:'view',view:id})
+        },state.view===id?yellow:white,{size:w<320?13:15,disabled:!available})
+      }
+      text(canReview?'开始新一局会自动切回牌桌':'对局中保持实时牌桌，结算后可切换',mid,315,13,muted,600,'center',inner)
+      button('断开大屏',20,344,inner,42,()=>send('close'),'#ffb4a9')
+    }}
+  }
   return {title:'聚会大屏',height:410,draw(){
     box(20,65,inner,119,17,live?'#baf2dd':'#e3dcff',ink,2)
     const line=(label,y,size=14,c=muted)=>text(label,mid,y,size,c,700,'center',inner-12)

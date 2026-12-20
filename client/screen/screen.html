@@ -14,8 +14,11 @@
 <header>
   <div class="brand"><canvas id="logo" aria-hidden="true"></canvas>碰个局</div>
   <div class="station">聚会大屏</div>
+  <div id="notice" role="status" hidden></div>
   <div id="status" role="status"></div>
   <nav id="tools">
+    <button id="advance" hidden>下一幕</button>
+    <button id="motion" hidden aria-pressed="false">减弱动效</button>
     <button id="full" hidden>⛶ 全屏</button>
     <button id="exit" hidden>退出大屏</button>
   </nav>
@@ -59,6 +62,7 @@
   </section>
   <div id="board" hidden></div>
 </main>
+<canvas id="fx" hidden aria-hidden="true"></canvas>
 <footer><strong id="tag">只读观战</strong><div id="ticker">大屏不占座。每个人只在自己的手机上看手牌和身份。</div><div id="pager"></div></footer>
 <noscript>请使用支持 JavaScript 的浏览器打开聚会大屏。</noscript>
 </body>

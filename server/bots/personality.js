@@ -28,4 +28,5 @@ export function flushReply(room,now){
     !room.players.some(p=>p.id===id&&p.bot)||!room.players.some(p=>p.id===targetId&&p.client)||
     !room.seats.has(id)||!room.seats.has(targetId))return
   for(const p of room.players)send(p.client,{type:'react',kind,id,targetId})
+  return {kind,id,targetId}
 }

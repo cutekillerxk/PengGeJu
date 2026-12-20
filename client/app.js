@@ -273,6 +273,11 @@ export function run(platform){
       toast('正在连接，请稍后再试')
       return
     }
+    if(s.room&&value.type==='festival'){
+      value.revision??=s.room.festival?.revision
+      value.serial??=s.room.serial
+      value.settingsVersion??=s.room.settingsVersion
+    }
     if(s.room&&['ready','start','settings','spySettings','syncSettings','switch','bots','seat','inviteSeat','rotation','botLevel','blinds','teams'].includes(value.type)){
       value.settingsVersion=value.settingsVersion??s.room.settingsVersion
     }
@@ -559,6 +564,13 @@ export function run(platform){
         if(s.modal?.type==='screen')close()
       }else if(resuming&&s.modal?.type==='screen')raw({type:'screen',action:'status'})
       s.room=room
+      const f=room.festival
+      if(s.modal?.type==='festival'&&(!f||f.revision!==prev?.festival?.revision||
+        room.hostId!==prev?.hostId||room.serial!==prev?.serial))close()
+      if(f?.phase==='awards'&&prev?.festival?.phase!=='awards'&&!s.offline&&!hidden&&!resuming&&!s.modal){
+        celebration=0
+        open('festival','awards')
+      }
       if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
         toast('房主发起了投票，点「下一局玩什么」')
       if(s.modal?.type==='next'&&prev?.next?.open&&!room.next?.open)close()

@@ -1,3 +1,4 @@
+import { festivalView } from './festival.js'
 import { teamsFor } from './fuse-teams.js'
 import { games } from './game-registry.js'
 import { nextPlan } from './next-round.js'
@@ -47,7 +48,7 @@ function table(room, id, profile) {
         smallBlindId: id(g.smallBlindId), bigBlindId: id(g.bigBlindId),
         players: roster(p => ({
           stack: p.stack, bet: p.bet, folded: p.folded, allIn: p.allIn,
-          lastAction: p.lastAction, won: p.won, shownCard: p.shownCard ?? null,
+          lastAction: p.lastAction, shoved:!!p.shoved, won: p.won, shownCard: p.shownCard ?? null,
         })),
       }
     case 'uno':
@@ -125,7 +126,7 @@ function partyView(room, ids) {
   }
 }
 
-export function screenRoom(room, {ids, recap}, next) {
+export function screenRoom(room, {ids, recap, view=recap?'recap':'table'}, next) {
   const {gameId, game, players, seats} = room
   const {seated, queue} = seating(room, games.get(gameId).max)
   const teams = gameId !== 'fuse' ? null : game ? Object.fromEntries(game.players.map(p => [p.id, p.team])) :
@@ -136,7 +137,8 @@ export function screenRoom(room, {ids, recap}, next) {
   // party report in the room. Normal broadcasts reuse the current tally.
   if (next === undefined) next = nextPlan({...room, nextVotes: room.nextVotes && new Map(room.nextVotes)}, games)
   return {
-    gameId, serial: room.serial, hostId: ids(room.hostId), recap,
+    gameId, serial: room.serial, hostId: ids(room.hostId), view, recap:view==='recap',
+    festival:festivalView(room,next,ids),
     players: players.map(p => ({
       ...profile(p), online: isOnline(p), ready: !!p.ready, playing: seats.has(p.id),
       seated: seated.has(p.id), queue: queue.get(p.id) || 0, ...(teams ? {team: teams[p.id] ?? null} : {}),

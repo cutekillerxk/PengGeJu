@@ -1,33 +1,16 @@
-import {painter} from '../draw.js'
+import {$,draw,el,portrait} from './draw.js'
+import {standings,ceremony,ceremonyPages,modeName,planned,stageText,stepText} from './festival.js'
+import {screenEffects} from './effects.js'
 import {face,pile,colorName} from '../uno-cards.js'
 import {gameSpecs} from '../../server/game-specs.js'
 
-export const $=id=>document.getElementById(id)
+export {$}
 const titles=Object.fromEntries(gameSpecs.map(g=>[g.id,g.title]))
 const phases={preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',bid:'叫分',play:'出牌',
   reveal:'看词',speak:'发言',vote:'投票',answer:'选答案',predict:'猜多数',result:'本题揭晓',
   route:'放回警报',rescue:'搭档救援',drawn:'摸牌',color:'选色',penalty:'罚摸',uno:'报 UNO',ended:'本局结束'}
 const suitIcons={h:'♥',s:'♠',d:'♦',c:'♣'}
 const ranks={11:'J',12:'Q',13:'K',14:'A',15:'2',16:'小王',17:'大王',T:'10'}
-function el(className,...items){
-  const node=document.createElement('div')
-  node.className=className
-  node.append(...items.filter(x=>x!=null))
-  return node
-}
-function draw(canvas,w,h,paint){
-  canvas.width=w*3
-  canvas.height=h*3
-  const ctx=canvas.getContext('2d')
-  ctx.scale(3,3)
-  paint(painter(ctx,{}))
-  return canvas
-}
-function portrait(p){
-  const canvas=document.createElement('canvas')
-  canvas.className='portrait'
-  return draw(canvas,80,80,ui=>p?ui.avatar(p.avatar||0,40,40,79):ui.logo(40,40,68))
-}
 function pip(card){
   const rank=card.rank??card[0], suit=card.suit??suitIcons[card[1]]??''
   return [ranks[rank]||rank,suit]
@@ -69,6 +52,7 @@ function seat(room,p,turn){
   const info=el('info',el('name',p.name),el('meta',offline?'已离线':meta))
   const active=p.id===turn
   const node=el('seat'+(active?' active':'')+(!active&&(p.folded||p.alive===false||offline)?' dim':''),portrait(p),info)
+  node.dataset.seat=p.id
   if(game&&room.gameId==='poker'){
     if(game.dealerId===p.id)node.append(el('dealer','D'))
     if(p.shownCard)node.append(el('shown',pip(p.shownCard).join('')))
@@ -85,7 +69,8 @@ function center(room){
     if(next?.open)return el('middle',el('prompt','下一局玩什么？'),el('options',
       ...next.choices.map(c=>el('choice',titles[c.id],el('votes',c.votes+' 票')))),el('hint',next.voted+' / '+next.online+' 人已投票'))
     const players=room.players.filter(p=>p.seated!==false)
-    return el('middle',portrait(),el('prompt','等朋友到齐'),el('hint',players.length+' 人入座 · 请在手机上准备'))
+    const plannedRound=planned(room.festival)&&room.festival.phase==='ready'
+    return el('middle',portrait(),el('prompt',plannedRound?'第 '+room.festival.round+' 轮准备中':'等朋友到齐'),el('hint',players.length+' 人入座 · 请在手机上准备'))
   }
   const g=game, dir=g.direction===-1?'逆时针':'顺时针'
   if(id==='poker'){
@@ -95,9 +80,9 @@ function center(room){
   }
   if(id==='ddz'){
     const a=g.lead||g.lastAction
-    return el('middle',g.phase==='bid'?metric('当前最高',g.highBid+' 分'):
+    return el('middle',g.phase==='bid'?el('pot','当前最高',el('pot-num',g.highBid+' 分')):
       el('pot','底分 '+g.baseScore,el('pot-num','× '+g.multiplier)),
-      cards(a?.cards?.length?a.cards:g.bottom||[],3),
+      a?.cards?.length?cards(a.cards):cards(g.bottom||[],3),
       el('hint',g.phase==='bid'?'等待地主揭晓':a?.cards?.length?who(a.id)+'　'+a.label+(g.lead&&!g.lastAction?.cards.length?'　·　上家不出':''):'地主底牌'))
   }
   if(id==='uno'){
@@ -184,7 +169,8 @@ export function start(){
     }catch{full.hidden=true}
   }
   document.addEventListener('fullscreenchange',()=>full.textContent=document.fullscreenElement?'退出全屏':'⛶ 全屏')
-  let room,skew=0,index=0,last='',nextAt=0
+  const effects=screenEffects()
+  let room,skew=0,index=0,last='',nextAt=0,view='',frames=[],pages=0
   function tick(){
     const clock=$('clock'), g=room?.game
     if(!clock||!g)return
@@ -198,10 +184,11 @@ export function start(){
   }
   function render(){
     const board=$('board')
-    const next=room.recap?recap(room,index):table(room.next?.open?{...room,game:null}:room)
+    const next=view==='scores'?standings(room.festival,index):view==='awards'?ceremony(room.festival,frames,index):
+      view==='recap'?recap(room,index):table(room.next?.open?{...room,game:null}:room)
     // Existing community cards stay on the felt when only a bet changes.
     // Animate newly turned cards once and never replay a whole board on a heartbeat.
-    if(!room.recap&&room.gameId==='poker'&&board.dataset.round===String(room.serial)){
+    if(view==='table'&&room.gameId==='poker'&&board.dataset.round===String(room.serial)){
       const prev=board.querySelectorAll('.card')
       next.querySelectorAll('.card').forEach((card,i)=>{
         if(prev[i]?.textContent===card.textContent)card.classList.add('settled')
@@ -209,42 +196,92 @@ export function start(){
     }
     board.dataset.round=String(room.serial)
     board.replaceChildren(next)
+    if(view==='awards'&&frames.length)effects.salute()
     tick()
   }
-  function rotate(){
-    const moments=room.highlights
-    const h=moments[index]
-    $('tag').textContent=room.recap?'今晚留念':h?'精彩回顾':'同桌提示'
-    $('ticker').textContent=room.recap?'房间菜单 → 聚会战报 → 精彩回顾，在手机上保存纪念海报':
-      h?'第 '+h.number+' 局 · '+h.title+'　'+h.text:'只看公开信息，手牌和身份留在手机上。'
-    $('pager').textContent=room.recap?'自动轮播':'已玩 '+room.partyCount+' 局'
+  function footer(){
+    const f=room.festival,h=room.highlights[index]
+    const number=pages>1?(index+1)+' / '+pages:''
+    let tag,body,pager
+    if(view==='awards'){
+      tag='今晚荣誉'
+      body=pages>1?'为获奖的朋友鼓掌！下一幕自动揭晓。':'感谢每一位参与的朋友！'
+      pager=number
+    }else if(view==='scores'){
+      tag='聚会积分'
+      body='绿色为最近一轮加分，箭头表示名次升降，同分并列。'
+      pager=number||stepText(f,titles)
+    }else if(view==='recap'){
+      tag='今晚留念'
+      body='房间菜单 → 聚会战报 → 精彩回顾，在手机上保存纪念海报'
+      pager='自动轮播'
+    }else if(planned(f)){
+      tag=modeName(f)
+      const next=f.plan[f.round]
+      const lead=f.ranking[0]
+      body=stageText(f)+'　·　'+stepText(f,titles)
+      if(f.phase==='live'&&next)body+='　→　下一轮 '+titles[next]
+      pager=lead?'最高 '+lead.points+' 分':'已完成 '+f.completed+' 轮'
+    }else{
+      tag=h?'精彩回顾':'同桌提示'
+      body=h?'第 '+h.number+' 局 · '+h.title+'　'+h.text:'只看公开信息，手牌和身份留在手机上。'
+      pager='已玩 '+room.partyCount+' 局'
+    }
+    $('tag').textContent=tag
+    $('ticker').textContent=body
+    $('pager').textContent=pager
+    $('advance').hidden=view==='table'||pages<2
+  }
+  function advance(){
+    if(!room||pages<2)return
+    index=(index+1)%pages
+    if(view!=='table'){
+      effects.clear()
+      render()
+    }
+    footer()
     nextAt=Date.now()+8000
   }
+  $('advance').onclick=advance
   setInterval(()=>{
     if(!room)return
-    if(Date.now()>=nextAt&&room.highlights.length>1){
-      index=(index+1)%room.highlights.length
-      if(room.recap)render()
-      rotate()
-    }
+    if(Date.now()>=nextAt)advance()
     tick()
   },120)
-  return ({room:next,now})=>{
+  return msg=>{
+    if(msg.type==='screenReact')return effects.react(room,msg)
+    const {room:next,now}=msg
     skew=now-Date.now()
-    const changed=!room||room.recap!==next?.recap||room.partyCount!==next?.partyCount
+    const prev=room,oldView=view
     room=next
     $('board').hidden=!room
+    $('motion').hidden=!room
     if(!room){
+      effects.clear()
+      $('advance').hidden=true
       $('board').replaceChildren()
       $('tag').textContent='只读观战'
       $('ticker').textContent='大屏不占座。每个人只在自己的手机上看手牌和身份。'
       $('pager').textContent=''
-      last=''
+      frames=[]
+      view=last=''
       return
     }
-    const key=JSON.stringify(room)
-    if(changed){index=0;rotate()}
-    if(key!==last)render()
+    view=room.view||(room.recap?'recap':'table')
+    if(!room.festival&&(view==='scores'||view==='awards'))view='table'
+    frames=view==='awards'?ceremonyPages(room.festival):[]
+    pages=view==='awards'?frames.length:view==='scores'?Math.ceil(room.festival.ranking.length/6):
+      view==='table'&&planned(room.festival)?1:room.highlights.length
+    const changed=!prev||oldView!==view||prev.partyCount!==room.partyCount||index>=pages
+    if(changed){index=0;nextAt=Date.now()+8000}
+    if(oldView!==view||prev?.serial!==room.serial||prev?.gameId!==room.gameId)effects.clear()
+    // A spectator joining in the middle of an award must not restart it.
+    const key=JSON.stringify(view==='awards'||view==='scores'?[view,room.festival]:room)
+    if(key!==last){
+      render()
+      footer()
+      if(view==='table'&&oldView==='table')effects.change(prev,room)
+    }
     last=key
     tick()
   }

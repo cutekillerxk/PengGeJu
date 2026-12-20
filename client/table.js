@@ -1,6 +1,7 @@
 import {gameById} from './catalog.js'
 import {ink,yellow,muted,white} from './draw.js'
 import {unoLobby} from './uno-room.js'
+import {festivalStrip} from './festival.js'
 import {header} from './social.js'
 import {teamNames} from './extras.js'
 import {syncLobby} from './sync.js'
@@ -10,13 +11,15 @@ function roomActions(ui,s,a,y,seatLabel,options={}){
   const {room,session}=s
   const {button,width:w}=ui
   const host=room.hostId===session.id
-  const showNext=!!room.next&&s.games?.length>1&&(host||room.next.open||room.next.mode==='league')
-  const report='聚会战报'+(options.count&&room.partyCount&&(!showNext||w>377)?' · '+room.partyCount+' 局':'')
-  const count=showNext?3:2
+  const series=room.festival&&room.festival.phase!=='free'
+  const showNext=!series&&!!room.next&&s.games?.length>1&&(host||room.next.open||room.next.mode==='league')
+  const report='聚会战报'+(options.count&&room.partyCount&&(!showNext&&!series||w>377)?' · '+room.partyCount+' 局':'')
+  const count=showNext||series?3:2
   const width=(w-9-9*(count-1))/count
-  const size=showNext&&w<360?13:14
+  const size=count===3&&w<360?13:14
   button(seatLabel,3,y,width,options.height||38,()=>a.open('seating'),options.invited?yellow:'#ccf3e8',{size})
   button(report,12+width,y,width,options.height||38,()=>a.open('party'),options.guest?yellow:white,{size})
+  if(series)button('聚会积分榜',21+2*width,y,width,options.height||38,()=>a.open('festival','ranking'),'#dfd3ff',{size})
   if(showNext)button('下一局玩什么',21+2*width,y,width,options.height||38,()=>a.open('next'),room.next.open?yellow:'#dfd3ff',{size})
 }
 
@@ -51,6 +54,32 @@ function soloFinish(ui,room,a,me,y,canStart){
   return y+50
 }
 
+function interval(ui,s,a,y,host,waiting){
+  const {width:w,button,text}=ui
+  const f=s.room.festival
+  const awards=f.phase==='awards'
+  if(!awards){
+    const game=gameById[f.plan[f.round]]
+    text('下一轮 · '+game.title,3,y+13,16,ink,800)
+    text(game.range+' 人 · '+game.time+' 分钟',w-4,y+13,13,muted,600,'right')
+    y+=39
+  }
+  const split=host&&!waiting
+  const x=split?12+(w-18)*.39:3
+  if(split)button('回到房间',3,y,x-12,46,()=>a.send({type:'lobby'}),white,{size:15})
+  if(awards)button('查看奖项',x,y,w-x-6,46,()=>a.open('festival','awards'),yellow)
+  else if(host)button('进入下一轮',x,y,w-x-6,46,()=>a.send({type:'festival',action:'advance'}),yellow)
+  else text('等待房主进入下一轮',w/2,y+23,15,muted,700,'center')
+  y+=59
+  roomActions(ui,s,a,y,'上桌与观战')
+  y+=53
+  if(awards&&host){
+    button('回到自由娱乐',3,y,w-9,41,()=>a.open('festival','free'),white,{size:14})
+    y+=54
+  }
+  return y+12
+}
+
 function lobby(ui,s,a,info,host,me,y){
   const {width:w,box,text,button,art,hit,icon}=ui
   const {room,offline}=s
@@ -68,7 +97,8 @@ function lobby(ui,s,a,info,host,me,y){
       button('聚会大屏',x-9-bw,y+17,bw,39,()=>a.open('screen'),s.display?.status==='live'?'#a7eed6':'#d7eeff',{size:bw<80?12:14})
       button('邀请好友',x,y+17,bw,39,()=>a.open('invite'),white,{size:bw<80?12:14})
     }else button('邀请好友',w-130,y+17,112,39,()=>a.open('invite'),white,{icon:'share',size:15})
-    y+=86
+    y=festivalStrip(ui,s,a,y+86)
+    if(['between','awards'].includes(room.festival?.phase))return interval(ui,s,a,y,host,true)
   }
   if(ENABLE_UNO&&room.gameId==='uno'){
     y=unoLobby(ui,s,a,host,y)-6
@@ -212,6 +242,10 @@ export function table(ui,s,a) {
     const ok=next.length>=info.min && (room.gameId!=='fuse'||!(next.length%2)) && next.every(p=>p.ready) && next.some(p=>!p.bot)
     if(s.offline)return soloFinish(ui,room,a,me,y,ok)
     y=predictionResult(ui,room,y)
+    if(['between','awards'].includes(room.festival?.phase)){
+      y=festivalStrip(ui,s,a,y)
+      return interval(ui,s,a,y,host,false)
+    }
     if(ENABLE_POKER&&room.gameId==='poker'){
       const label=chipsLabel(room,me.id)
       button(label,3,y,w-9,39,()=>a.open('chips'),label.includes('确认')?yellow:'#c3f4df',{size:15})

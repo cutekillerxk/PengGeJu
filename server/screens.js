@@ -36,7 +36,7 @@ export function createScreens(rooms, clock) {
 
   function status(host, link, now) {
     send(host.client, {
-      type: 'screenStatus', now, recap: !!link?.recap,
+      type: 'screenStatus', now, view:link?.view??'table', recap:link?.view==='recap',
       status: !link ? 'off' : link.code ? 'pairing' : link.client ? 'live' : 'reconnecting',
       code: link?.code, expiresAt: link?.expiresAt,
     })
@@ -73,8 +73,17 @@ export function createScreens(rooms, clock) {
   function publish(room, now, next) {
     const link = bindings.get(room)
     if (!valid(link, now)) return
-    if (link.recap && link.recapSerial !== room.serial) {
-      link.recap = false
+    // Change the stage once. A later broadcast must not override a manual
+    // switch back to the table during the ceremony.
+    let view=link.view
+    if (room.festival?.phase==='awards' && link.awarded!==room.festivalRevision) {
+      link.awarded=room.festivalRevision
+      view='awards'
+    } else if (room.serial!==link.serial || (!room.festival && ['scores','awards'].includes(view)) ||
+      (view==='awards' && room.festival?.phase!=='awards')) view='table'
+    link.serial=room.serial
+    if (view!==link.view) {
+      link.view=view
       status(link.host, link, now)
     }
     if (!link.client) return
@@ -87,14 +96,23 @@ export function createScreens(rooms, clock) {
     }
   }
 
-  function control(room, host, action, now) {
+  // Ephemeral events are never queued or replayed to a newly paired display.
+  function react(room,kind,id,targetId) {
+    const link=bindings.get(room)
+    if(!link?.client || link.host.id!==room.hostId || link.client.bufferedAmount>65536)return
+    send(link.client,{type:'screenReact',serial:room.serial,kind,id:link.ids(id),targetId:link.ids(targetId)})
+  }
+
+  function control(room, host, action, now, requestedView) {
     requireValid(host.id === room.hostId, '仅房主可以管理大屏')
     const link = bindings.get(room)
     if (action === 'open') {
       let code
       do { code = String(randomInt(1_000_000)).padStart(6, '0') } while (rooms.has(code) || codes.has(code))
       if (link) drop(room, '房主已重新配对', false)
-      const pending = {room, host, ids: screenIds(), code, expiresAt: now + PAIR_MS, recap: false}
+      const ended=room.festival?.phase==='awards'
+      const pending = {room, host, ids: screenIds(), code, expiresAt: now + PAIR_MS, serial:room.serial,
+        view:ended?'awards':'table', awarded:ended?room.festivalRevision:null}
       bindings.set(room, pending)
       codes.set(code, pending)
       return status(host, pending, now)
@@ -104,11 +122,15 @@ export function createScreens(rooms, clock) {
       if (!link || valid(link, now)) status(host, link, now)
       return
     }
-    requireValid(action === 'recap', '无效的大屏操作')
+    requireValid(action === 'recap'||action==='view', '无效的大屏操作')
     requireValid(valid(link, now) && !link.code, '请先配对大屏')
-    requireValid(!room.game || room.game.phase === 'ended', '请在本局结束后播放回顾')
-    link.recap = !link.recap
-    link.recapSerial = room.serial
+    const view=action==='recap'?(link.view==='recap'?'table':'recap'):requestedView
+    requireValid(['table','scores','recap','awards'].includes(view),'无效的大屏视图')
+    requireValid(view==='table'||!room.game||room.game.phase==='ended','请在本局结束后播放回顾或切换榜单')
+    if(view==='scores')requireValid(room.festival,'请先开启聚会')
+    if(view==='awards')requireValid(room.festival?.phase==='awards','本场聚会还未颁奖')
+    link.view=view
+    link.serial=room.serial
     status(host, link, now)
     publish(room, now)
   }
@@ -193,5 +215,5 @@ export function createScreens(rooms, clock) {
     if (attempts) resetLimits(now)
   }
 
-  return {control, publish, serve, drop, tick, reserved: code => codes.has(code)}
+  return {control, react, publish, serve, drop, tick, reserved: code => codes.has(code)}
 }

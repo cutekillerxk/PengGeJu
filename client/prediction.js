@@ -25,17 +25,18 @@ export function predictionPanel(ui,s,a,w){
   const {room,modal:m}=s
   const {text,button}=ui
   const p=room.prediction
+  const contest=room.festival?.phase==='live'
   const options=p?.options||[]
   const selected=options.find(o=>o.id===m.choice)
   const half=(w-42)/2
   const bottom=122+Math.ceil(options.length/2)*54
   if(!options.length)return {title:'我的预测',height:214,draw(){
     text(p?.pick?'我选了 '+label(p.pick):'本轮预测已结束',w/2,83,18,ink,800,'center',w-30)
-    text('只对你可见，结果不计分',w/2,115,14,muted,600,'center')
+    text(contest?'选项保密，猜中聚会积分 +1':'只对你可见，结果不计分',w/2,115,14,muted,600,'center')
     button('返回观战',18,149,w-36,44,a.close)
   }}
   return {title:'猜谁会赢',height:bottom+69,draw(){
-    text('仅你可见 · 每局一次 · 不计分',w/2,72,14,ink,700,'center',w-24)
+    text(contest?'选项保密 · 猜中公开加 1 聚会分':'仅你可见 · 每局一次 · 不计分',w/2,72,14,ink,700,'center',w-24)
     const help=ENABLE_POKER&&room.gameId==='poker'?'分到任一底池即算猜中':'点选胜方，结算时揭晓'
     text(help,w/2,98,13,muted,600,'center',w-20)
     for(const [i,item] of options.entries()){

@@ -14,6 +14,7 @@ import {partyModal} from './party.js'
 import {miniClock} from './turn-clock.js'
 import {pokerPanel,fusePanel} from './extras.js'
 
+import {festivalModal} from './festival.js'
 import {screenPanel} from './display-panel.js'
 
 const onlineOnly=new Set(['screen','next','predict','growth','create','join','invite','switch','seating','manage','kick','chips','teamSignal',
@@ -37,10 +38,13 @@ export function dialogs(ui,s,a,platform,W,H){
   ui.screenHeight=H
   const {offline,modal:m}=s
   if(offline&&onlineOnly.has(m.type))return a.close()
-  if(partyModal(ui,s,a,platform))return
+  if(festivalModal(ui,s,a,platform)||partyModal(ui,s,a,platform))return
   const {box,text,button,icon,hit,avatar,art,within}=ui
   const w=Math.min(400,W-32),inner=w-40
   const room=s.room, host=room?.hostId===s.session?.id
+  const festival=!offline&&room?.festival
+  const inSeries=festival&&festival.phase!=='free'
+  const modeEntry=inSeries||festival&&host&&(!room.game||room.game.phase==='ended')
   const player=room?.players.find(p=>p.id===m.arg)
   const info=gameById[m.arg]
   const currentGame=gameById[room?.gameId]
@@ -59,6 +63,7 @@ export function dialogs(ui,s,a,platform,W,H){
   if(player?.bot&&!currentGame?.practiceSize&&['manage','kick'].includes(m.type))return a.close()
   let h,title
   const choose=m.type==='switch'
+  if(choose&&inSeries&&festival.phase!=='ready'||m.type==='next'&&inSeries)return a.close()
   const practice=m.type==='practice'
   const list=practice?s.games.filter(g=>g.practiceSize):s.games
   if(practice&&!list.length)return a.close()
@@ -83,7 +88,7 @@ export function dialogs(ui,s,a,platform,W,H){
       break
     case 'invite':title='邀请好友';h=platform.wechat?256:428;break
     case 'manage':title=player?.name||'玩家已离开';h=222;break
-    case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?420:360)-(offline?61:0);break
+    case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?420:360)-(offline?61:0)+(modeEntry?56:0);break
     case 'end':title=offline?'返回对局设置？':'结束本局？';h=204;break
     case 'leave':title=offline?'返回游戏厅？':'退出房间？';h=204;break
     case 'kick':title=(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
@@ -147,6 +152,7 @@ export function dialogs(ui,s,a,platform,W,H){
         hit(label,20,top,inner,64,()=>{
           if(current)return a.close()
           if(practice)return a.send({type:'create',gameId:g.id,...s.profile,practice:true,botLevel:m.level})
+          if(choose&&inSeries){a.close();return a.send({type:'festival',action:'replace',gameId:g.id})}
           a.send(choose?{type:'switch',gameId:g.id}:{type:'create',gameId:g.id,...s.profile})
         })
       }
@@ -226,7 +232,8 @@ export function dialogs(ui,s,a,platform,W,H){
         duo(0,'上桌与观战',128,()=>a.open('seating'),'#baf2dd')
         duo(1,'聚会战报',128,()=>a.open('party'),'#e4dcff')
       }
-      const top=offline?128:189
+      if(modeEntry)wide(inSeries?'聚会积分榜':'聚会模式',188,()=>a.open('festival',inSeries?'ranking':'plan'),'#ffebae',{icon:'spark'})
+      const top=offline?128:modeEntry?245:189
       duo(0,s.sound?'关闭音效':'开启音效',top,a.toggleSound,white,{icon:s.sound?'sound':'mute'})
       duo(1,s.reducedMotion?'开启动效':'减弱动效',top,a.toggleMotion)
       const bubble=s.quiet?'显示互动气泡':'隐藏互动气泡'

@@ -230,6 +230,11 @@ function overview(ui,s,a,w,report,platform){
   }
   banner(ui,w,report)
   let y=featured?teaser(ui,w,157,featured,()=>pick(featured)):157
+  if(!s.offline&&s.room.festival&&s.room.festival.phase!=='free'){
+    const awards=s.room.festival.phase==='awards'
+    button(awards?'颁奖典礼':'聚会积分榜',0,y,w,42,()=>a.open('festival',awards?'awards':'ranking'),mint,{size:15,icon:'spark'})
+    y+=55
+  }
   y=actions(y)
   text('朋友榜',0,y+23,17)
   text('按胜局、胜率、连胜排序',w,y+23,12,muted,500,'right')

@@ -12,16 +12,27 @@ const highlights=[
   {gameId:'poker',number:2,title:'全下反击',player:roster[3],text:'小满全下赢得 1,200 筹码。'}
 ]
 const games={
+  awards:['颁奖典礼',8], scores:['聚会积分榜',8],
   poker:['德州扑克',6,'turn',{pot:1260,board:['As','Jh','Tc','Ad'],dealerId:'2',currentBet:240,smallBlind:10,bigBlind:20}],
   ddz:['斗地主',3,'play',{landlordId:'0',baseScore:3,multiplier:4,
     lastAction:{id:'0',label:'顺子',cards:['♠','♥','♦','♣','♦','♠'].map((suit,i)=>({rank:i+7,suit}))}}],
   spy:['谁是卧底',9,'speak',{round:2,spyCount:2}],
   uno:['UNO',6,'penalty',{top:{color:'blue',value:'draw2'},direction:1,color:'blue',drawCount:4,deckCount:46}],
   fuse:['拆弹搭档',8,'rescue',{direction:1,rescuerId:'1',deckCount:21,danger:3,remaining:1}],
-  sync:['默契大考验',6,'result',{round:3,total:5,turnId:null,question:'如果明天突然放假，大家最想去哪儿？',
-    options:['山里露营','海边度假','窝在家里','夜市扫街'],result:{counts:[1,3,2,0]}}],
+  sync:['默契大考验',6,'predict',{round:3,total:5,turnId:null,question:'如果明天突然放假，大家最想去哪儿？',
+    options:['山里露营','海边度假','窝在家里','夜市扫街'],result:null}],
   recap:['精彩回顾',6]
 }
+const plan=['sync','spy','fuse','ddz','poker']
+const ranking=[29,27,25,25,18,16,11,8].map((points,i)=>({
+  ...roster[i],points,played:5,rank:i===3?3:i+1,last:[10,2,3,8,2,3,0,2][i]
+}))
+const awards=[
+  {kind:'mvp',title:'全场 MVP',reason:'5 轮拿下 29 分，聚会总分第一',players:[ranking[0]]},
+  {kind:'rescue',title:'最佳搭档',reason:'各为搭档拆弹 2 次，携手守住胜利',players:[ranking[1],ranking[3]]},
+  {kind:'bombs',title:'爆破专家',reason:'斗地主累计打出 3 炸',players:[ranking[4]]},
+  {kind:'attendance',title:'全勤之星',reason:'5 轮聚会，一场不落',players:ranking}
+]
 const render=start()
 const select=document.createElement('select')
 select.setAttribute('aria-label','选择演示场景')
@@ -32,18 +43,50 @@ home.textContent='返回'
 $('tools').prepend(select)
 $('tools').append(home)
 $('status').textContent='模拟演示'
-let timer
+const gift=document.createElement('button')
+gift.textContent='送花'
+gift.id='demoGift'
+gift.title='模拟手机给牌桌上的朋友送花'
+select.after(gift)
+let timer,example,serial=0
 function show(){
   clearTimeout(timer)
+  clearTimeout(example)
   const id=select.value
   const [,n,phase,state]=games[id]
   const players=roster.slice(0,n)
   const now=Date.now(),duration=24000
-  const game=!state?null:{phase,turnId:'1',deadline:now+duration,clockMs:duration,...state,
-    players:players.map((p,i)=>({...p,count:[4,7,11,6,1,3][i%6],alive:i!==7,team:i%4+1,
+  const game=!state?null:{phase,turnId:'1',seq:1,deadline:now+duration,clockMs:duration,...state,
+    players:players.map((p,i)=>({...p,done:i!==1,count:[4,7,11,6,1,3][i%6],alive:i!==7,team:i%4+1,saves:0,
       stack:[1320,860,540,2450,330,770][i],lastAction:['加注 240','','跟注','弃牌','弃牌','跟注'][i],folded:id==='poker'&&(i===3||i===4)}))}
-  render({now,room:{gameId:id,partyCount:8,players,game,ranking:players,highlights,recap:id==='recap'}})
-  if(game)timer=setTimeout(show,duration)
+  const active=plan.includes(id)?plan:['sync','spy','fuse','ddz',id]
+  const round=game?active.indexOf(id)+1:active.length
+  const festival={plan:active,round,completed:game?round-1:round,mode:'league',phase:game?'live':'awards',
+    skipped:[],ranking:game?[]:ranking,awards:game?[]:awards}
+  const room={gameId:game?id:'poker',serial:++serial,partyCount:8,players,game,ranking:players,highlights,
+    view:game?'table':id,festival}
+  render({now,room})
+  gift.hidden=!game
+  gift.onclick=()=>render({type:'screenReact',serial,kind:'flower',id:'0',targetId:String(n-1)})
+  if(!game)return
+  timer=setTimeout(show,duration)
+  // Simulate only public state changes, using the same renderer as a live room.
+  example=setTimeout(()=>{
+    const next={...game,seq:2,players:game.players.map(p=>({...p}))}
+    if(id==='poker')Object.assign(next.players[1],{allIn:true,stack:0})
+    if(id==='poker')Object.assign(next,{turnId:'2',pot:2120,currentBet:860})
+    if(id==='ddz'){
+      next.lastAction={id:'1',label:'炸弹',cards:['♠','♥','♦','♣'].map(suit=>({rank:10,suit}))}
+      next.multiplier=8
+      next.players[1].count=3
+      next.turnId='2'
+    }
+    if(id==='spy')Object.assign(next,{phase:'vote',turnId:null})
+    if(id==='uno')Object.assign(next,{drawCount:6,turnId:'2'})
+    if(id==='fuse'){next.players[1].saves=1;next.phase='route'}
+    if(id==='sync')Object.assign(next,{phase:'result',result:{votes:6,counts:[1,3,2,0]}})
+    render({now:Date.now(),room:{...room,game:next}})
+  },5000)
 }
-select.onchange=show
+select.onchange=()=>{render({room:null,now:Date.now()});show()}
 show()

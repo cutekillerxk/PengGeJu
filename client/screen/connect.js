@@ -54,7 +54,8 @@ function connect(code){
       $('pair').hidden=true
       show(msg)
       delay=700
-    }else if(msg.type==='error'||msg.type==='screenClosed')stop(msg.message)
+    }else if(msg.type==='screenReact')show(msg)
+    else if(msg.type==='error'||msg.type==='screenClosed')stop(msg.message)
   }
   socket.onclose=()=>{
     if(ws!==socket)return
