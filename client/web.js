@@ -37,9 +37,10 @@ const controller=run({
   image(id,fn){
     const img=new Image()
     img.onload=()=>fn(img)
-    img.src=(standalone?'assets/':'/assets/')+id+(typeof WEBP_COVERS !== 'undefined' && WEBP_COVERS ? '.webp?v=0110' : '.png')
+    img.src=(standalone?'assets/':'/assets/')+id+(typeof WEBP_COVERS !== 'undefined' && WEBP_COVERS ? '.webp?v=0260' : '.png')
   },
   connect,
+  dismissInput(){if(dialog.open)dialog.close()},
   input(opts,callback){
     const entry=dialog.querySelector('input'),multi=dialog.querySelector('textarea')
     const input=opts.multiline?multi:entry

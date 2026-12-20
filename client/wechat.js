@@ -142,6 +142,11 @@ function shareCard({ title, query }) {
 
 const controller = run({
   wechat: true, canvas, metrics, image, connect, input, sound,
+  dismissInput(){
+    if(!keyboard)return
+    keyboard=null
+    attempt(()=>wx.hideKeyboard({}))
+  },
   vibrate:typeof wx.vibrateShort==='function'?pattern=>{
     const pulse=()=>attempt(()=>wx.vibrateShort({type:'light',fail:()=>{}}))
     pulse()

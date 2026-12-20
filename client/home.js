@@ -1,40 +1,38 @@
 import {paintFrame} from './wardrobe.js'
 import {ink,yellow,muted,white} from './draw.js'
 
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,Math.round(n)))
+
 function hero(ui,w,y,narrow,open,practice) {
   const {box,ctx,art,button,text,line,dot,path,icon}=ui
-  const h=narrow?Math.round(Math.max(149,Math.min(215,ui.height-419))):Math.round(Math.min(284,w*.279))
+  const h=narrow?clamp(ui.height*.21,126,206):clamp(ui.height*.248,164,Math.round(w*.259))
   const r=narrow?21:28
   const fill='#ffcb2c'
+  const actions=narrow&&h<146?55:62
   box(0,y,w,h,r,fill,ink,2.7,5)
   ctx.save();path(0,y,w,h,r);ctx.clip()
-  // The rounded leading edge hides the sprite seam on narrow screens.
-  const picH=narrow?Math.min(h-64,w*.43):Math.min(h*1.09,w*.34)
-  const picW=picH*1.506
-  const right=narrow?w+9:w+1
-  const imgX=right-picW
-  const top=narrow?y+h-64-picH:y+h-picH+11
-  ctx.save()
-  if(narrow){
-    path(w*.395,y-28,w*.78,202,98);ctx.clip()
-  }
-  art('party',imgX,top,picW,picH+1)
-  ctx.restore()
-  if(narrow){
-    box(0,y+h-65,w,65,0,fill,null)
-  }else{
-    for (let col=0;col<9;col++) for(let row=0;row<11-col;row++)
-      dot(col*10,y+h-row*10,2,'rgba(210,115,20,0.19)')
-    icon('spark',w*.464,y+h*.5,31,white)
-    icon('spark',w*.486,y+h*.43,16,'#ff7a96')
-    line([w*.425,y+h*.72,w*.438,y+h*.68,w*.433,y+h*.75,w*.448,y+h*.71],ink,3.5)
+  const picH=narrow?h-actions:h
+  const picW=Math.min(w*(narrow?.64:.435),picH*(narrow?2.08:1.995))
+  const imgX=w+2-picW
+  art('party',imgX,y,picW,picH+1,0,.84)
+  // Ease the spritemap into the banner without recolouring the characters.
+  const blend=ctx.createLinearGradient(imgX,y,imgX+picW*.04,y)
+  blend.addColorStop(0,fill)
+  blend.addColorStop(1,'#ffcb2c00')
+  box(imgX-1,y,picW*.04+1,picH+1,0,blend,null)
+  if(!narrow){
+    for (let col=0;col<7;col++) for(let row=0;row<8-col;row++)
+      dot(col*10,y+h-row*10,2,'#c958132e')
+    line([w*.466,y+h*.53,w*.483,y+h*.47,w*.479,y+h*.55,w*.497,y+h*.49],ink,3)
+    icon('spark',imgX-30,y+picH*.31,31,white)
+    icon('spark',imgX-7,y+picH*.31-22,18,'#ff7a96')
   }
   ctx.restore()
   box(0,y,w,h,r,null,ink,2.7)
-  const pad=narrow?18:Math.round(w*.049)
-  const size=narrow?Math.min(w*.095,40,(h-65)*.32):Math.round(w*.049)
+  const pad=narrow?Math.round(w*.047):Math.round(w*.043)
+  const size=narrow?Math.min(w*.09,40,picH*.336):Math.min(w*.047,h*.222)
   ctx.save()
-  ctx.translate(pad,y+(narrow?(h-65)*.35:h*.32))
+  ctx.translate(pad,y+(narrow?picH*.31:h*.25))
   ctx.transform(1,-.035,-.06,1,0,0)
   const heading=narrow?['人齐了，','开一局！']:['人齐了，开一局！']
   heading.forEach((v,i)=>{
@@ -42,75 +40,78 @@ function hero(ui,w,y,narrow,open,practice) {
     text(v,0,i*size*1.26,size,ink,900,'left',null,size*.055)
   })
   ctx.restore()
-  if(!narrow)text('分享房号，一起玩遍聚会小游戏',pad+2,y+h*.5,Math.round(w*.0175),ink,600)
+  if(!narrow)text('开个房间，喊朋友扫码入座',pad+2,y+h*.475,Math.round(w*.017),ink,600)
   const inset=narrow&&practice?Math.min(16,Math.floor(w*.04)):pad
   const gap=narrow?(practice?Math.min(11,Math.floor(w*.025)):12):Math.round(w*(practice ? .013 : .02))
   const count=practice?3:2
   const bW=narrow?(w-inset*2-gap*(count-1))/count:Math.round(w*(practice ? .143 : .171))
-  const bH=narrow?47:Math.min(57,Math.round(w*.056))
-  const bY=narrow?y+h-65:y+h*.653
+  const bH=narrow?actions-13:Math.min(56,Math.round(w*.058),Math.round(h*.25))
+  const bY=narrow?y+picH:y+h*.635
   const bSize=narrow?Math.min(16,Math.max(13,Math.floor((bW-19)/5))):Math.round(w*.0175)
   const showIcon=bW>=bSize*5+18
   button('创建房间',inset,bY,bW,bH,()=>open('create'),ink,{color:white,icon:showIcon&&'plus',size:bSize})
   button('加入房间',inset+bW+gap,bY,bW,bH,()=>open('join'),white,{icon:showIcon&&'enter',size:bSize})
-    if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice)button('单人陪练',inset+2*(bW+gap),bY,bW,bH,()=>open('practice'),'#92ebc9',{icon:showIcon&&'robot',size:bSize})
+  if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice)button('单人陪练',inset+2*(bW+gap),bY,bW,bH,()=>open('practice'),'#92ebc9',{icon:showIcon&&'robot',size:bSize})
   return y+h
 }
 
-function tile(ui,item,x,y,w,h,mobile,open){
+function tile(ui,item,x,y,w,h,open,row=false){
   const {art,box,hit,text,icon,dot,ctx,path}=ui
   const hover=ui.hot===item.title
-  const dy=ui.down===item.title?2:hover?-3:0
-  const r=mobile?17:21
+  const pressed=ui.down===item.title
+  const small=w<205
+  const r=small?14:19
+  const pen=small?1.8:2.2
+  const footer=clamp(w*.28,46,84)
+  // A portrait thumbnail keeps the whole name and both facts readable on
+  // a short phone. Wider rows are also used for a lone trailing game.
+  const compact=!row && h-footer<w*.375
+  const imgW=row?Math.round(w*.36):compact?Math.min(Math.round(w*.44),w-88):w
+  const imgH=row||compact?h:h-footer
   hit(item.title,x,y,w,h,()=>open('rules',item.id))
-  y+=dy
-  box(x,y,w,h,r,white,ink,2.3,4)
-  const imgH=mobile?h:Math.round(h*.657),imgW=mobile?Math.round(w*.36):w
+  y+=pressed?2:hover&&!ui.reducedMotion?-2:0
+  box(x,y,w,h,r,hover?'#fff9e7':white,ink,pen,pressed?0:small?2:3.5)
   ctx.save();path(x,y,w,h,r);ctx.clip()
   box(x,y,imgW,imgH,0,item.color,null)
-  art(item.id,x,y,imgW,imgH,0,.52)
+  art(item.id,x,y,imgW,imgH,0,item.coverFocus??.48)
+  if(imgH===h)ui.line([x+imgW,y,x+imgW,y+h],ink,1.5)
+  else ui.line([x,y+imgH,x+w,y+imgH],ink,1.5)
   ctx.restore()
-  if(mobile)ui.line([x+imgW,y,x+imgW,y+h],ink,2)
-  else ui.line([x,y+imgH,x+w,y+imgH],ink,2)
-  box(x,y,w,h,r,null,ink,2.3)
-  if(!mobile&&w>=224){
-    box(x+15,y+14,82,29,15,item.tagColor,ink,1.8,2)
-    text(item.tag,x+56,y+28,14,ink,700,'center')
+  box(x,y,w,h,r,null,ink,pen)
+  if(compact){
+    const left=x+imgW+8, cy=y+h*.5
+    text(item.title,left,cy-19,clamp((w-imgW-14)/5,14,17),ink,800)
+    icon('people',left+6,cy+2,13,muted)
+    text(item.range+' 人',left+17,cy+2,11,muted,600)
+    icon('time',left+6,cy+18,12,muted)
+    text(item.time+' 分钟',left+17,cy+18,11,muted,600)
+    return
   }
-  const left=mobile?x+imgW+14:x+19
-  const base=mobile?y+(w<330?35:39):y+imgH+(h-imgH)*.345
-  const fs=mobile?(w<330?18:21):Math.min(25,w*.077)
-  text(item.title,left,base,fs,ink,800,'left',null,.6)
-  const infoY=base+(mobile?27:h*.107)
-  const meta=mobile?(w<340?11:12):Math.min(15,w*.048)
-  icon('people',left+meta*.52,infoY,meta*1.17,muted)
-  text(item.range+' 人',left+meta*1.4,infoY,meta,muted,500)
-  const timeX=left+meta*5.8
-  icon('time',timeX,infoY,meta*1.03,muted)
-  text(item.time+' 分钟',timeX+meta*.8,infoY,meta,muted,500)
-  const rr=mobile?15:Math.min(23,w*.069)
-  const ax=x+w-rr-(mobile?12:19),ay=mobile?y+35:y+imgH+(h-imgH)/2
-  dot(ax+1,ay+2,rr,ink)
-  dot(ax,ay,rr,hover?yellow:item.tagColor,ink,2)
-  icon('arrow',ax,ay,rr*1.05)
-}
-
-function smallTile(ui,item,x,y,w,h,open){
-  const {box,text,hit,art,ctx,path,icon}=ui
-  const active=ui.down===item.title
-  hit(item.title,x,y,w,h,()=>open('rules',item.id))
-  const top=y+(active?2:0)
-  const cover=h-54
-  box(x,top,w,h,17,white,null)
-  ctx.save()
-  path(x,top,w,h,17);ctx.clip()
-  box(x,top,w,cover,0,item.color,null)
-  art(item.id,x,top,w,cover,0,.46)
-  ctx.restore()
-  box(x,top,w,h,17,null,ink,1.8)
-  text(item.title,x+12,top+cover+17,17,ink,900)
-  text(item.range+' 人 · '+item.time+' 分钟',x+12,top+cover+37,12,muted,500,'left',w-18)
-  icon('arrow',x+w-18,top+cover+17,15,item.color)
+  if(!row&&w>=224&&imgH>=117){
+    box(x+10,y+10,70,24,12,item.tagColor,ink,1.6,1.5)
+    text(item.tag,x+45,y+22,13,ink,700,'center')
+  }
+  const pad=clamp(w*.06,9,18)
+  const left=x+(row?imgW+12:pad)
+  const base=row?y+h*.35:y+imgH+footer*.32
+  const fs=row?clamp(w*.058,17,21):clamp(w*.085,16,24)
+  text(item.title,left,base,fs,ink,800,'left',null,.42)
+  const infoY=row?y+h*.66:y+imgH+footer*.725
+  const meta=row?clamp(w*.033,11,13):clamp(w*.055,11,15)
+  if(small){
+    text(item.range+' 人 · '+item.time+' 分钟',left,infoY,w<160?11:12,muted,500)
+  }else{
+    icon('people',left+meta*.52,infoY,meta*1.17,muted)
+    text(item.range+' 人',left+meta*1.4,infoY,meta,muted,500)
+    const timeX=left+meta*5.8
+    icon('time',timeX,infoY,meta*1.03,muted)
+    text(item.time+' 分钟',timeX+meta*.8,infoY,meta,muted,500)
+  }
+  const rr=small?9:row?14:Math.min(21,w*.062)
+  const ax=x+w-rr-pad,ay=small||row?base:y+imgH+footer/2
+  if(!small)dot(ax+1,ay+2,rr,ink)
+  dot(ax,ay,rr,hover?yellow:item.tagColor,small?null:ink,1.8)
+  icon('arrow',ax,ay,Math.max(13,rr*1.1))
 }
 
 function continueStrip(ui,state,actions,y,above=false){
@@ -162,7 +163,9 @@ export function home(ui,state,actions) {
   const {profile,games,online,ping,sound}=state
   const {open}=actions
   const mobile=w<730
-  const cy=mobile?32:48
+  const dense=ui.height<660
+  const heroTop=mobile?dense?56:64:clamp(ui.height*.092,68,98)
+  const cy=heroTop/2
   logo(mobile?19:24,cy,mobile?40:51)
   text('碰个局',mobile?45:58,cy,mobile?24:31,ink,900,'left',null,1.3)
   const right=w-(mobile?16:22)
@@ -178,13 +181,13 @@ export function home(ui,state,actions) {
   icon('signal',signalX,cy,mobile?16:19,online?'#15996d':'#dc5a45')
   text(online?ping==null?'在线':ping+' ms':'重连中',signalX+15,cy,mobile?12:14,muted,600)
   if(!mobile)ui.line([sx-32,cy-10,sx-32,cy+10],'#d0cfc8',1.5)
-  const heroTop=mobile?68:99
   const short=ui.height<440
   const banner=hero(ui,w,short?continueStrip(ui,state,actions,heroTop,true):heroTop,mobile,open,games.some(g=>g.practiceSize))
   const end=short?banner:continueStrip(ui,state,actions,banner)
-  const head=end+(mobile&&ui.height<646?35:mobile?43:61)
+  const head=end+(mobile?dense?33:38:clamp(ui.height*.052,37,56))
   icon('game',mobile?16:21,head,mobile?31:40,'#b49aff')
   text('游戏大厅',mobile?39:51,head,mobile?22:28,ink,900,'left',null,.8)
+  if(!mobile)text('点封面查看玩法',182,head+3,15,muted,500)
   if(!mobile&&actions.openScreen){
     const x=w-(games.length>1?269:125)
     box(x,head-17,125,34,17,ui.hot==='聚会大屏'?yellow:'#baf2dd',ink,1.8,2)
@@ -200,23 +203,31 @@ export function home(ui,state,actions) {
     text('随机选一个',w-bw+35,head,mobile?13:15)
     hit('随机选一个',w-bw-4,head-22,bw+5,44,actions.random)
   }
-  const gap=mobile?12:Math.round(w*.018)
+  const gap=mobile?dense?9:12:Math.round(w*.017)
   const count=games.length
-  if(mobile&&count>=4){
-    const first=head+31,cardW=(w-gap)/2
-    const rows=Math.floor(count/2)
-    const reserve=count%2?gap+116:18
-    const cardH=Math.floor(Math.max(126,Math.min(cardW*.73+54,(ui.height-first-gap*(rows-1)-reserve)/rows)))
-    games.slice(0,rows*2).forEach((item,i)=>smallTile(ui,item,(i%2)*(cardW+gap),first+Math.floor(i/2)*(cardH+gap),cardW,cardH,open))
-    const tail=first+rows*(cardH+gap)
-    if(count%2)tile(ui,games.at(-1),0,tail,w,96,true,open)
-    return tail+(count%2?116:6)
+  const first=head+(mobile?dense?29:32:clamp(ui.height*.045,32,48))
+  if(mobile&&count<4){
+    const h=clamp(w*.29,94,115)
+    games.forEach((game,i)=>tile(ui,game,0,first+i*(h+gap),w,h,open,true))
+    return first+count*(h+gap)-gap+18
   }
-  const cols=count>=6||count>4&&w<940?3:Math.max(2,count)
-  const cardW=mobile?w:Math.floor((w-gap*(cols-1))/cols)
-  const cardH=mobile?Math.min(115,Math.max(94,Math.round(w*.29))):Math.round(Math.min(w*.307,cardW*.885))
-  const first=head+(mobile?32:43)
-  games.forEach((game,i)=>tile(ui,game,mobile?0:count===1?(w-cardW)/2:(i%cols)*(cardW+gap),first+(mobile?i:Math.floor(i/cols))*(cardH+gap),cardW,cardH,mobile,open))
-  const bottom=first+(mobile?count*(cardH+gap)-gap:Math.ceil(count/cols)*(cardH+gap)-gap)
-  return bottom+(mobile?24:48)
+  // Reserve the resume strip before dividing the remaining height. Compact
+  // phones get 2 × 4, portrait tablets three columns, desktop 4 × 2.
+  const cols=mobile?2:count>=7&&ui.height<w*1.22?4:count>=5?3:Math.max(2,count)
+  const cardW=(w-gap*(cols-1))/cols
+  const tail=mobile&&count%2===1
+  const rows=Math.ceil((count-(tail?1:0))/cols)
+  const bottom=mobile?dense?9:16:dense?12:24
+  const free=ui.height-first-bottom-(tail?96+gap:0)-(rows-1)*gap
+  const min=mobile?72:Math.ceil(cardW*.38)+clamp(cardW*.28,46,84)
+  const max=Math.round(Math.min(cardW*.92+12,mobile?w:w*.324))
+  const cardH=Math.max(min,Math.min(max,Math.floor(free/rows)))
+  games.forEach((item,i)=>{
+    const row=Math.floor(i/cols)
+    const n=Math.min(cols,count-row*cols)
+    const full=tail&&n===1
+    const x=full?0:((cols-n)/2+i%cols)*(cardW+gap)
+    tile(ui,item,x,first+row*(cardH+gap),full?w:cardW,full?96:cardH,open,full)
+  })
+  return first+rows*(cardH+gap)-gap+(tail?96+gap:0)+bottom
 }

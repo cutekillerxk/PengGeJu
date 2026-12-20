@@ -50,14 +50,20 @@ export function themePanel(ui,s,a,w) {
       hit(label,18,y,width,90,()=>choose(item))
     })
     if (s.offline) return
-    text('经典配色',20,401,14,ink,800)
+    text('更多桌面',20,401,14,ink,800)
     const cw=(width-16)/3
     tints.forEach((item,i)=>{
       const active=item===current,locked=item.level>level
-      const x=18+i*(cw+8),cx=x+cw/2,y=418
-      box(x,y,cw,43,12,item.paper,active?ink:item.dots,active?2:1.5)
-      text(item.label,cx,y+(active||locked?13:21),14,ink,800,'center')
-      if (locked||active) text(locked?'Lv.'+item.level:'使用中',cx,y+30,11,locked?muted:'#096755',700,'center')
+      const x=18+i*(cw+8),cx=x+cw*.33,y=418
+      banner(ui,item,x,y,cw,43)
+      const scrim=ctx.createLinearGradient(x,0,x+cw*.7,0)
+      scrim.addColorStop(0,'#161432e8')
+      scrim.addColorStop(.7,'#161432b8')
+      scrim.addColorStop(1,'#16143200')
+      box(x,y,cw,43,9,scrim,ink,1.5)
+      if(active)box(x+2,y+2,cw-4,39,8,null,yellow,2)
+      text(item.label,cx,y+(active||locked?13:21),14,white,800,'center')
+      if (locked||active) text(locked?'Lv.'+item.level:'使用中',cx,y+30,11,locked?white:yellow,700,'center')
       hit('切换至'+item.label,x,y,cw,43,()=>choose(item))
     })
   }}

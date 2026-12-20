@@ -58,7 +58,7 @@ export function dialogs(ui,s,a,platform,W,H){
     typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room?.gameId==='sync'&&m.type==='syncSettings'&&host?syncPanel(ui,s,a,inner,platform):
     ENABLE_POKER&&room?.gameId==='poker'&&['chips','showCard','blinds'].includes(m.type)?pokerPanel(ui,s,a,w):
     typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room?.gameId==='fuse'&&['teams','teamSignal'].includes(m.type)?fusePanel(ui,s,a,w):
-    (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&m.type==='bots'&&host?botPanel(ui,s,a,w,currentGame):
+    (typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&m.type==='bots'&&host?botPanel(ui,s,a,w,currentGame):
     ENABLE_SPY&&m.type==='spyLibrary'&&host?spyLibraryPanel(ui,s,a,w,platform):
     ENABLE_POKER&&m.type==='rules'&&info?.id==='poker'?pokerHelp(ui,s,a,w,info,wrap):
     ENABLE_UNO&&room?.gameId==='uno'&&['rules','settings'].includes(m.type)
@@ -72,8 +72,12 @@ export function dialogs(ui,s,a,platform,W,H){
   const list=practice?s.games.filter(g=>g.practiceSize):s.games
   if(practice&&!list.length)return a.close()
   const listY=choose?68:practice?111:130
-  const listHeight=76*list.length
-  const rules=(offline&&info?.soloRules||info?.rules)?.map(v=>wrap(ui,v,inner-32,14))
+  const grid=list.length>4
+  const tileW=(inner-10)/2
+  const stride=Math.min(95,Math.max(76,Math.floor((H-listY-(choose?72:42))/Math.ceil(list.length/2))))
+  const listHeight=grid?Math.ceil(list.length/2)*stride:76*list.length
+  const sketchSolo=room?.sketchPractice&&(room.game?.solo??room.players.filter(p=>p.seated&&p.online).length===2)
+  const rules=((offline||sketchSolo)&&info?.soloRules||info?.rules)?.map(v=>wrap(ui,v,inner-32,14))
   if(!offline&&ENABLE_SPY_PRACTICE&&info?.id==='spy'&&room?.spyPractice){
     rules.push(wrap(ui,'测试局中，机器人看词后用文字发言。它们不会听取语音，投票参考自己的词和公开线索。',inner-32,14))
   }
@@ -81,7 +85,7 @@ export function dialogs(ui,s,a,platform,W,H){
     title=panel.title;h=panel.height
   }else switch(m.type){
     case 'create':case 'switch':case 'practice':
-      title=choose?'切换游戏':(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice?'单人陪练':'创建房间'
+      title=choose?'切换游戏':(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice?'单人陪练':'创建房间'
       h=listY+listHeight+(choose?54:24)
       break
     case 'join':title='加入房间';h=310;break
@@ -95,7 +99,7 @@ export function dialogs(ui,s,a,platform,W,H){
     case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?475:415)-(offline?61:0)+(modeEntry?56:0);break
     case 'end':title=offline?'返回对局设置？':'结束本局？';h=204;break
     case 'leave':title=offline?'返回游戏厅？':'退出房间？';h=204;break
-    case 'kick':title=(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
+    case 'kick':title=(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
   }
   const due=!!ui.clock?.active&&m.type!=='invite'
   const y=Math.max(9,(H-h)/2)
@@ -133,7 +137,7 @@ export function dialogs(ui,s,a,platform,W,H){
       panel.draw()
       if(pin)ui.ctx.restore()
     }else if(m.type==='create'||choose||practice){
-      if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice){
+      if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice){
         const step=(inner+6)/4
         for(const [index,key] of [undefined,'easy','normal','hard'].entries()){
           const title=['默认','休闲','标准','高手'][index]
@@ -141,19 +145,34 @@ export function dialogs(ui,s,a,platform,W,H){
         }
       }else if(!choose)identity()
       for(const [i,g] of list.entries()){
-        const top=listY+i*76
-        const label=choose?'切换到'+g.title:(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice?'陪练'+g.title:'创建'+g.title+'房间'
+        const top=listY+(grid?Math.floor(i/2)*stride:i*76)
+        const left=grid?20+(i%2)*(tileW+10):20
+        const label=choose?'切换到'+g.title:(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice?'陪练'+g.title:'创建'+g.title+'房间'
         const current=choose&&room.gameId===g.id
-        box(20,top,inner,64,14,current||ui.hot===label?g.tagColor:white,ink,2,2)
-        art(g.id,27,top+7,67,50,10)
-        text(g.title,106,top+20,16)
-        const meta=ENABLE_SPY_PRACTICE&&practice&&g.id==='spy'?(offline?'文字线索 · 4 位机器人':'测试局 · 4 位机器人'):
-          (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice
+
+        const meta=typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&practice&&g.id==='sketch'?'猜示例 · 练画画':
+          ENABLE_SPY_PRACTICE&&practice&&g.id==='spy'?(offline?'文字线索 · 4 位机器人':'测试局 · 4 位机器人'):
+          (typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice
           ?g.practiceSize+' 人桌 · '+({easy:'休闲',normal:'标准',hard:'高手'}[m.level]||(ENABLE_POKER&&g.id==='poker'?'高手':'标准'))+'难度'
           :g.range+' 人  ·  '+g.time+' 分钟'
-        text(meta,106,top+44,w<310?12:13,muted,500,'left',w-155)
-        icon(current?'check':'arrow',w-44,top+32,21)
-        hit(label,20,top,inner,64,()=>{
+        const active=current||ui.hot===label||ui.down===label
+        const height=grid?stride-10:64
+        const width=grid?tileW:inner
+        box(left,top,width,height,14,active?g.tagColor:white,ink,1.8,2)
+        if(grid){
+          const cy=top+height*.37,side=Math.min(44,width*.27)
+          art(g.id,left+8,cy-side/2,side,side,9)
+          text(g.title,left+side+13,cy,width<140?13:15,ink,800,'left',width-side-18)
+          const detail=choose?room.next?.choices?.find(c=>c.id===g.id):null
+          const hint=current?'正在玩':detail?.need?'还差 '+detail.need+' 人':detail?.wait?detail.wait+' 人排队':meta
+          text(hint,left+width/2,top+height-15,12,active?ink:muted,600,'center',width-10)
+        }else{
+          art(g.id,27,top+7,67,50,10)
+          text(g.title,106,top+20,16)
+          text(meta,106,top+44,w<310?12:13,muted,500,'left',w-155)
+          icon(current?'check':'arrow',w-44,top+32,21)
+        }
+        hit(label,left,top,width,height,()=>{
           if(current)return a.close()
           if(practice)return a.send({type:'create',gameId:g.id,...s.profile,practice:true,botLevel:m.level})
           if(choose&&inSeries){a.close();return a.send({type:'festival',action:'replace',gameId:g.id})}

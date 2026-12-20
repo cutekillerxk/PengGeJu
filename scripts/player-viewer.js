@@ -9,6 +9,8 @@ import WebSocket from 'ws'
 
 const files = {
   '/':['admin/index.html','text/html'], '/ui.js':['admin/ui.js','text/javascript'],
+  '/characters.js':['client/characters.js','text/javascript'],
+  '/character-art.js':['client/character-art.js','text/javascript'],
   '/style.css':['admin/style.css','text/css'], '/draw.js':['client/draw.js','text/javascript'],
 }
 

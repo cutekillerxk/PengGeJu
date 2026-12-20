@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
+import { examples } from '../server/bots/sketch.js'
 import { offlinePlugin } from '../offline/bundle.js'
 
 // Run the actual browser bundle in a sandbox with no DOM, WebSocket, fetch,
@@ -76,6 +77,20 @@ test('静态试玩保留同一套游戏服务和计分逻辑，包里无登录�
 })
 
 function decide(gameId,g,id) {
+  if(gameId==='sketch'){
+    const {round}=g
+    if(g.phase==='result')return {type:'result',round}
+    if(g.turnId===id)return g.phase==='choose'?{type:'choose',index:1,round}:{type:'finish',round}
+    if(g.ink){
+      const text=Object.keys(examples).find(k=>examples[k].join('')===g.ink)
+      if(text)return {type:'guess',text,round}
+    }
+    return
+  }
+  if(gameId==='dice'){
+    if(g.turnId===id)return g.bid?{type:'challenge',round:g.round}:{type:'bid',face:2,count:5,round:g.round}
+    return
+  }
   if(gameId==='sync') {
     if(!g.players.find(p=>p.id===id).done)return {type:g.phase,round:g.round,index:0}
     return
@@ -110,7 +125,7 @@ function decide(gameId,g,id) {
   return {type:g.canPass?'keep':'draw'}
 }
 
-for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4,sync:6})) {
+for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4,sync:6,dice:4,sketch:2})) {
   test(gameId+' 单机开桌、机器人推进、结算、战报、重赛和离开', async t=>{
     const p = page(gameId)
     t.after(p.close)
@@ -129,7 +144,8 @@ for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4,syn
     for (let tick=0;p.room.game.phase!=='ended';tick++) {
       assert.ok(tick<4000,'机器人或牌局长时间未结束')
       const g=p.room.game
-      assert.ok(!g.expired,'本局不依赖超时自动代打')
+      // The 8s public reveal ends automatically before the new opener.
+      if(gameId!=='dice'||g.bid)assert.ok(!g.expired,'本局不依赖超时自动代打')
       for (const player of g.players.filter(v=>v.id!==p.id)) {
         assert.ok(!player.hand && !player.cards?.length && !player.role)
       }

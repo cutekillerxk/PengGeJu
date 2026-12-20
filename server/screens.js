@@ -215,5 +215,10 @@ export function createScreens(rooms, clock) {
     if (attempts) resetLimits(now)
   }
 
-  return {control, react, publish, serve, drop, tick, reserved: code => codes.has(code)}
+  function ink(room,delta) {
+    const link=bindings.get(room)
+    if(link?.client && valid(link,clock()))send(link.client,delta)
+  }
+
+  return {control, react, ink, publish, serve, drop, tick, reserved: code => codes.has(code)}
 }

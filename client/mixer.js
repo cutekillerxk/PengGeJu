@@ -1,11 +1,14 @@
 import {ink,muted,white,yellow} from './draw.js'
 
-const samples=[['发牌','deal'],['翻牌','flip'],['筹码','chip'],['颁奖','award']]
+const samples=[['发牌','deal'],['翻牌','flip'],['筹码','chip'],['颁奖','award'],
+  typeof ENABLE_DICE!=='undefined'&&ENABLE_DICE&&['摇骰','rattle'],
+  typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&['画笔','pencil']].filter(Boolean)
 
 export function soundPanel(ui,s,a,w){
   const {box,icon,button,hit,text}=ui
   const width=w-40,half=(width-10)/2
-  return {title:'音效设置',height:415,draw(){
+  const bottom=365+(samples.length>4?55:0)
+  return {title:'音效设置',height:bottom+104,draw(){
     const on=s.sound
     box(20,66,width,112,17,'#292447',ink,2)
     icon(on?'sound':'mute',44,94,20,'#fcde74')
@@ -24,6 +27,9 @@ export function soundPanel(ui,s,a,w){
       button('试听'+name,20+(half+10)*(i%2),256+55*(i>>1),half,44,
         ()=>ui.sound(key),i%3===0?'#dcd5ff':'#c6f4e6',{size:14,disabled:!on,icon:'sound'})
     })
-    text(s.offline?'设置仅对本次试玩有效':'音量和静音设置保存在本机',w/2,384,13,muted,600,'center',width)
+    text('桌面音乐',20,bottom+21,16,ink,850)
+    text('随主题切换，默认关闭',20,bottom+45,12,muted,600,'left',width-96)
+    button(s.music?'关闭音乐':'开启音乐',w-111,bottom+10,91,40,a.toggleMusic,s.music?'#98efcb':white,{disabled:!on,size:14})
+    text(s.offline?'设置仅对本次试玩有效':'音量和静音设置保存在本机',w/2,bottom+80,13,muted,600,'center',width)
   }}
 }

@@ -58,6 +58,8 @@ try{
   const a=await phone('橘子',1,true), b=await phone('小满',3,false)
   await click(a,'聚会模式')
   await click(a,'3 轮')
+  await click(a,'修改第 2 轮')
+  await click(a,'选择 UNO')
   await click(a,'修改第 3 轮')
   await click(a,'选择 德州扑克')
   await shot(a,'setup')
@@ -83,6 +85,10 @@ try{
   await wait(285)
   await shot(tv,'gift')
   await click(a,'弃牌')
+  // Wait for the acknowledged settlement on both phones, including a
+  // potentially slow SQLite commit on the temporary test server.
+  await button(a,'进入下一轮').waitFor()
+  await button(b,'聚会积分榜').waitFor()
   assert.equal(a.room.festival.phase,'between')
   assert.deepEqual(b.room.festival.ranking.map(p=>p.points),[9,2])
   await click(a,'房间菜单')

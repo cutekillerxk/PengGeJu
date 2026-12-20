@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {musicLoop} from '../client/table-music.js'
 import {sounds} from '../client/sound.js'
 import {renderSound,sampleRate} from '../client/sound-bank.js'
 import {soundScene} from '../client/sound-scene.js'
@@ -160,4 +161,36 @@ test('底牌音效对齐飞行触桌时刻，不把翻面时间计入飞行',()=
   const hits=cues({g,motion:ui.motion,event:{deal:true}})[0][1]
   assert.equal(hits.length,4)
   assert.equal(hits[0],ui.motion.flight*POCKET_FLIGHT*TOUCHDOWN)
+})
+
+test('三段桌面音乐轻声循环，用户开启才发声，换主题中止旧曲，关音或切后台释放音源',()=>{
+  const {sound,played,opens}=rig()
+  sound.music(null)
+  assert.equal(opens(),0)
+  sound.unlock()
+  assert.equal(played.length,0)
+  for(const [i,name] of ['party','night','arcade'].entries()){
+    const pcm=musicLoop(name)
+    assert.ok(peak(pcm)>.025&&peak(pcm)<.17)
+    assert.ok(Math.abs(pcm[0])+Math.abs(pcm.at(-1))<.00001)
+    sound.music(name)
+    sound.music(name)
+    sound.unlock()
+    assert.equal(played.length,i+1)
+    assert.ok(played[i].loop)
+    if(i)assert.ok(played[i-1].stopped)
+  }
+  sound('turn')
+  assert.ok(!played[2].stopped)
+  sound.setVolume(0)
+  assert.ok(played.every(v=>v.stopped))
+  sound.setVolume(.6)
+  sound.music('')
+  sound.stop()
+  assert.ok(played.at(-1).stopped)
+  for(const kind of ['rattle','cup','pencil']){
+    const pcm=renderSound(kind)
+    assert.notDeepEqual(pcm,renderSound('tap'))
+    assert.ok(peak(pcm)>.03&&peak(pcm)<1)
+  }
 })

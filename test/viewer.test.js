@@ -98,7 +98,7 @@ test('无 Origin 的合法管理连接只返回一次报告和运行指标，随
   assert.equal(meter.runtime.pendingResults,0)
   assert.equal(meter.runtime.rooms,0)
   assert.equal(meter.runtime.backupAt,null)
-  assert.deepEqual(meter.runtime.games,{spy:0,ddz:0,poker:0,uno:0,fuse:0,sync:0})
+  assert.deepEqual(meter.runtime.games,{spy:0,ddz:0,poker:0,uno:0,fuse:0,sync:0,dice:0,sketch:0})
   assert.doesNotMatch(JSON.stringify(messages), /token|hash|test-only|recovery/i)
 })
 
@@ -171,7 +171,7 @@ test('本机页面仅开放指定资源，查询要求正确 Host、来源和当
     calls.push(query)
     return result
   })
-  for (const path of ['/', '/ui.js', '/style.css', '/draw.js']) {
+  for (const path of ['/', '/ui.js', '/style.css', '/draw.js', '/characters.js', '/character-art.js']) {
     const response = await http(path)
     assert.equal(response.status, 200)
     assert.equal(response.headers['cache-control'], 'no-store')

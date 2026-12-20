@@ -4,7 +4,7 @@ import { clearPoll, nextPlan } from './next-round.js'
 import { games } from './game-registry.js'
 import { festivalScores, scoreFestival } from './festival-score.js'
 
-const flow=['sync','spy','uno','fuse','ddz','poker']
+const flow=['sync','dice','spy','sketch','uno','fuse','ddz','poker']
 const active=room=>room.game && room.game.phase!=='ended'
 const revision=room=>room.festivalRevision??0
 const touch=room=>{ room.festivalRevision=revision(room)+1 }

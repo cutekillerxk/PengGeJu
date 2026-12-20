@@ -85,8 +85,9 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
 
     def take(self):
+        before = set(self.manual.iterdir()) if self.manual.exists() else set()
         self.cli(self.root)
-        [saved] = [p for p in self.manual.iterdir() if p.is_dir() and p.name != 'daily']
+        [saved] = [p for p in self.manual.iterdir() if p not in before and p.is_dir() and p.name != 'daily']
         return saved
 
     def assert_data(self, folder):
@@ -168,6 +169,11 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_looks'), [(ALICE, 'leaf')])
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_achievements'), [(BOB, 'actor')])
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_gatherings'), [('a'*32,'f'*20)])
+        for game in ['dice', 'sketch']:
+            job['gameId'] = game
+            job['rows'][0]['feats'] = []
+            (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')
+            self.cli('--verify', self.take())
         job['rows'][0]['feats'] = ['untrusted']
         (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')
         self.cli(self.root,'--automatic',ok=False)

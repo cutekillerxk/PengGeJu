@@ -4,10 +4,22 @@ export function feedback(previous,g,me){
   if(!g)return null
   const old=previous?.handNumber===g.handNumber?previous:null
   const mine=g.players.find(p=>p.id===me)
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&old?.phase==='bid'&&g.result?.challengerId){
+    return {sound:'cup',actor:g.result.winnerId,winners:g.phase==='ended'?g.winnerIds:undefined}
+  }
   if(g.phase==='ended'){
     if(!old||old.phase==='ended'||g.voided)return null
     const winners=g.winnerIds||g.winners?.map(v=>v.id)||[]
     return {sound:mine?(winners.includes(me)?'won':'finish'):null,winners}
+  }
+  if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&['choose','draw'].includes(g.phase)){
+    if(old?.phase!==g.phase)return {sound:mine&&!mine.done?'turn':'flip',actor:g.turnId}
+    const actor=g.players.find(p=>p.solved&&!old.players.find(v=>v.id===p.id)?.solved)?.id
+    return actor?{actor,ready:true,sound:'ready'}:null
+  }
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&g.phase==='bid'&&g.round&&g.wild!=null){
+    if(g.seq===old?.seq&&old?.phase===g.phase&&g.turnId===old.turnId)return null
+    return {sound:g.turnId===me?'turn':!g.bid?'rattle':'tap',actor:g.turnId}
   }
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&['answer','predict','result'].includes(g.phase)){
     if(old?.phase!==g.phase)return {sound:g.phase==='result'?'reveal':'turn'}
@@ -41,8 +53,11 @@ export function feedback(previous,g,me){
 
 export function owesAction(g,id){
   if(!g||!id)return false
+  if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&['draw','choose'].includes(g.phase))
+    return !!g.players.find(p=>p.id===id&&!p.done)
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&['answer','predict'].includes(g.phase))
     return !!g.players.find(p=>p.id===id&&!p.done)
+  if(g.phase==='result')return false
   if(g.phase==='rescue')return g.rescuerId===id&&!!g.canRescue
   if(g.turnId===id)return true
   if(g.phase!=='vote'&&g.phase!=='reveal')return false

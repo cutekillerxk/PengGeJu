@@ -11,7 +11,7 @@ if(process.argv.includes('--cloud'))throw Error('管理页面测试仅使用临�
 const db=openAccounts(':memory:')
 const now=Date.now()
 const meter={modelPlays:342,finishPlays:2,rulePlays:39,douzero:true,startedAt:now-25*3600_000}
-const runtime={now,online:14,rooms:6,active:6,games:{spy:1,uno:1,poker:1,ddz:2,fuse:0,sync:1},loopP95Ms:4.2,
+const runtime={now,online:14,rooms:6,active:6,games:{spy:1,uno:1,poker:1,ddz:2,fuse:0,sync:1,dice:0,sketch:0},loopP95Ms:4.2,
   rssMiB:148.5,aiFallbacks:1,pendingResults:0,pendingRooms:0,backupAt:now-5*3600_000,backupFailedAt:null}
 let fixture={...meter,runtime},offline=false,legacy=false,permission=true,nextError
 const writes=[]
@@ -67,7 +67,10 @@ const browser=await chromium.launch({channel:process.env.TEST_BROWSER||'chrome',
 const errors=[]
 try{
   const page=await browser.newPage({viewport:{width:1440,height:972}})
-  page.on('pageerror',()=>errors.push('页面异常'))
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('response',r=>{
+    if(r.status()>=400&&r.request().resourceType()==='script')errors.push('管理端模块加载失败 '+new URL(r.url()).pathname)
+  })
   page.setDefaultTimeout(9000)
   const ready=async()=>page.locator('#pages span').waitFor()
   const shot=async kind=>{await page.screenshot({path:'.artifacts/viewer-'+kind+'.png'})}
@@ -95,7 +98,7 @@ try{
     assert.equal(await text('rule-plays'),'37 次')
     assert.equal(await text('fallbacks'),'1 次')
     assert.equal(await text('backup-state'),'已备份')
-    assert.deepEqual(await page.locator('#tables b').allTextContents(),['1','1','2','1','0','1'])
+    assert.deepEqual(await page.locator('#tables b').allTextContents(),['1','1','2','1','0','1','0','0'])
     assert.equal(await visible('failure-row'),false)
     const daily=page.locator('#daily button')
     const pick=async(id,value)=>{
@@ -111,7 +114,7 @@ try{
       assert.equal(await text('participations'),'累计 · '+analytics.participations+' 人次')
       assert.deepEqual(await daily.evaluateAll(items=>items.map(b=>b.dataset.date)),analytics.daily.map(d=>d.date))
       assert.deepEqual(await page.locator('#daily b').allTextContents(),analytics.daily.map(d=>String(d.active)))
-      assert.equal(await page.locator('#heat tr').count(),6)
+      assert.equal(await page.locator('#heat tr').count(),8)
       for(const g of analytics.games){
         const row=page.locator('#heat tr').filter({has:page.locator('.'+g.gameId)})
         assert.deepEqual((await row.locator('td').allTextContents()).slice(1),[g.matches,g.matches-g.practice,g.practice,g.active,g.participations].map(String))

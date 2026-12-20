@@ -99,6 +99,25 @@ export function renderSound(kind,contacts){
     })
     return pcm
   }
+  if(kind==='rattle'||kind==='cup'||kind==='pencil'){
+    const pcm=new Float32Array(frame(kind==='rattle'?.48:kind==='cup'?.34:.14))
+    if(kind==='pencil'){
+      for(const t of [0,.039,.054])layer(pcm,t,.082,0,.145,.013,0,.92)
+    }else{
+      // Short impacts against wood, then a decaying hollow resonance.
+      const taps=kind==='cup'?[0,.057,.082,.109]:[0,.019,.057,.086,.152,.178,.206,.238,.305,.327,.366]
+      taps.forEach((t,i)=>{
+        const hz=kind==='cup'?362:610+(i*179)%510
+        const k=kind==='cup'&&i===0?1:kind==='cup'?.42:i%2?.58:.8
+        layer(pcm,t,.028,0,k*.52,.0006)
+        layer(pcm,t,.055,hz,k*.19,.0005,-480)
+        layer(pcm,t,.04,hz*2.33,k*.11,.0003)
+        layer(pcm,t,.078,hz*.445,k*.14,.001,130)
+      })
+      if(kind==='cup')layer(pcm,.115,.205,988,.115,.002)
+    }
+    return pcm
+  }
   const duration={lift:.096,slide:.094,drop:.10,flip:.20,shuffle:.31,chip:.23}[kind]
   if(duration){
     const pcm=new Float32Array(frame(duration))

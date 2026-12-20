@@ -27,7 +27,7 @@ import { runBots, planBots } from './bot-scheduler.js'
 const MAX_PLAYERS = 12
 const BOT_NAMES = ['白猫', '柯基', '黑猫', '月兔', '粉猪', '奶兔', '小熊', '橘猫', '豆花', '奶糖', '可可', '小桃']
 
-const botsAllowed = room => room.gameId !== 'spy' || room.spyPractice
+const botsAllowed = room => room.gameId === 'sketch' ? !!room.sketchPractice : room.gameId !== 'spy' || room.spyPractice
 const identity = player => player.uid || player.id
 const plan = room => seating(room,games.get(room.gameId).max)
 const defaultWords = () => ({ theme:'', packId:'', packName:'', custom:false, count:spy.WORD_PAIRS.length })
@@ -54,7 +54,7 @@ function botLimit(room) {
   if (!practiceSize || !botsAllowed(room)) return 0
   // Count disconnected humans as reserved seats, even though they will not
   // participate in a new hand until they reconnect.
-  return plan(room).slots
+  return Math.min(plan(room).slots, room.gameId==='sketch'?1:MAX_PLAYERS)
 }
 
 function fitBots(room, count = botLimit(room)) {
@@ -63,7 +63,7 @@ function fitBots(room, count = botLimit(room)) {
 }
 
 function setBots(room, count) {
-  requireValid(botsAllowed(room), '普通卧底房仅限真人参与，请从单人陪练测试机器人')
+  requireValid(botsAllowed(room), room.gameId==='sketch'?'你画我猜真人局请邀请朋友参加':'普通卧底房仅限真人参与，请从单人陪练测试机器人')
   requireValid(!room.game, '请回到等待区调整机器人')
   const limit = botLimit(room)
   requireValid(Number.isInteger(count) && count >= 0 && count <= limit, `机器人数量应为 0 至 ${limit} 的整数`)
@@ -122,6 +122,7 @@ function sendViews(room, now, only) {
         ...(gameId === 'sync' ? {syncSettings:syncSettingsView(room,id)} : {}),
         ...(gameId === 'spy' ? {spySettings: id === hostId ? room.spySettings :
           {...room.spySettings, packId:'', packName:''}} : {}),
+        ...(room.sketchPractice ? {sketchPractice:true} : {}),
         ...(room.spyPractice ? {spyPractice:true} : {}),
         ...(gameId === 'ddz' ? { douzero: hasDouzero() } : {}),
         ...(gameId==='poker'?{smallBlind:room.smallBlind??10,loans:loanView(room,players.find(p=>p.id===id))}:{}),
@@ -167,6 +168,7 @@ function changeGame(room, gameId) {
     room.botLevel=room.levels[gameId]??(gameId==='poker'?'hard':'normal')
     room.handNumber = 0
     room.spyPractice = false
+    room.sketchPractice = false
     room.spySettings = defaultWords()
     room.settingsVersion++
     for (const p of room.players) p.invited=false
@@ -353,6 +355,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     const { gameId } = request
     requireValid(enabled.has(gameId), '此游戏当前未开放')
     const { practiceSize } = games.get(gameId)
+    const sketchPractice = gameId === 'sketch' && request.practice === true
     const spyPractice = gameId === 'spy' && request.practice === true
     requireValid(!spyPractice || allowSpyPractice, '当前版本仅限真人参与，未开放卧底陪练')
     let newCode
@@ -361,7 +364,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       code: newCode, gameId, hostId: player.id, players: [player], seats: new Set(),
       nextIds: [...enabled],
       library, spySettings: defaultWords(),
-      game: null, handNumber: 0, botJobs: [], party, meter, store, spyPractice,
+      game: null, handNumber: 0, botJobs: [], party, meter, store, spyPractice, sketchPractice,
       tail:0, serial:0, decision:0, rotation:false, botLevel:gameId==='poker'?'hard':'normal',levels:{},smallBlind:10,
       uno: { mode: 'party', challenge: true, timed: false }, settingsVersion: 0, lastUnoHand: null,
     }
@@ -517,6 +520,19 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       }
       try {
         applyAction(room, player.id, action, now)
+        // The ordered socket stream carries only validated new strokes. A
+        // join, reconnect, undo or clear still sends a complete canvas.
+        if (room.gameId==='sketch' && action.type==='ink') {
+          const {round,rev,lastChunk}=room.game
+          const delta={type:'sketchInk',match:room.serial,round,rev,chunk:lastChunk}
+          for(const p of room.players)send(p.client,delta)
+          screens.ink(room,delta)
+          if(now >= (room.saveInkAt??0)){
+            room.store?.mark(room)
+            room.saveInkAt=now+1000
+          }
+          return
+        }
       } catch (error) {
         if (error.constructor === Error) throw new RequestError(error.message)
         throw error

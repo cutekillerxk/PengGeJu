@@ -53,7 +53,7 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
   }
   if(cover)await writeCover(coverPath,cover)
   else await rm(coverPath.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
-  for (const id of ['fuse','ddz','sync']) {
+  for (const id of ['fuse','ddz','sync','dice','sketch']) {
     const file=join(dir,'assets',id+'.png')
     if(ids.includes(id))await writeCover(file,await readFile('client/assets/'+id+'.png'))
     else await rm(file.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
@@ -77,7 +77,8 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
     define:{
       WEBP_COVERS:String(friends), WX_SOCKET:JSON.stringify(wxUrl), ENABLE_SPY:String(ids.includes('spy')),
       ENABLE_SPY_PRACTICE:String(ids.includes('spy')&&!release),
-      ENABLE_SYNC:String(ids.includes('sync')), ENABLE_FUSE:String(ids.includes('fuse')), ENABLE_POKER:String(ids.includes('poker')), ENABLE_UNO:String(ids.includes('uno')), ENABLE_DDZ:String(ids.includes('ddz'))
+      ENABLE_PRACTICE:String(gameSpecs.some(g=>ids.includes(g.id)&&g.practiceSize&&(!release||g.id!=='spy'))),
+      ...Object.fromEntries(supported.map(id=>['ENABLE_'+id.toUpperCase(),String(ids.includes(id))]))
     }
   })
   if (wx) {

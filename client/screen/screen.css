@@ -302,3 +302,15 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
   .winners-3 .award-name{font-size:1.65rem}
 }
 .reduced *,.reduced *:before,.reduced *:after{animation:none!important}
+
+/* The drawing retains the phone's 4:3 coordinate system on the TV. */
+.sketch-stage{gap:.55rem}
+#public-sheet{width:20rem;height:15rem;border-radius:.92rem;box-shadow:0 .27rem 0 #0c3747;transform:rotate(-.6deg)}
+.dice-bid canvas{width:9rem;height:9rem}
+.opened{gap:.42rem}
+.opened .dice-bid canvas{width:4.9rem;height:4.9rem}
+.opened .dice-bid .pot-num{font-size:2.65rem}
+.cup-row{width:39rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.28rem .75rem}
+.cup-info{display:flex;align-items:center;justify-content:space-between;background:#0c374770;border-radius:.62rem;padding:0 .69rem;gap:.4rem}
+.cup-name{font-size:1rem;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.cup-info canvas{width:9.4rem;height:2.3rem}

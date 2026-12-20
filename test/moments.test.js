@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { serialize, deserialize } from 'node:v8'
 import { createPartyService } from '../server/party.js'
+import { festivalScores } from '../server/festival-score.js'
 import { games } from '../server/game-registry.js'
 
 // Real game engines with in-memory rooms. No accounts, endpoints or disk.
@@ -290,4 +291,44 @@ test('连胜跨游戏和重入按真人账号延续，筛掉重复文案和过�
     t.act('fold')
     assert.ok(!t.finish().moments.some(m => m.kind === 'streak'))
   }
+})
+
+test('骰子和画猜连续赛程分别记录本局分与战绩，跨轮重启仍只记一次，不保存词和笔迹',()=>{
+  const t=table()
+  let g=t.start('dice',2)
+  const event=t.room.festival={phase:'ready',mode:'league',plan:['dice','sketch'],round:1,completed:0,match:t.room.match.id}
+  const champion=g.players[0].id
+  for(let n=0;n<3;n++){
+    for(const p of g.players)p.dice.fill(5)
+    // 玩家 0 不论先后手都赢，有一次或两次开盅识破吹牛。
+    t.act('bid',{face:g.turnId===champion?5:4,count:3})
+    t.act('challenge')
+    if(n<2)t.timeout()
+  }
+  const dice=t.finish()
+  assert.deepEqual(dice.players.map(p=>[p.roundScore,p.change]),[[3,1],[-3,0]])
+  assert.equal(dice.events.filter(e=>e.text.includes('实有')).length,3)
+  assert.equal(event.completed,1)
+  assert.equal(event.phase,'between')
+  g=t.start('sketch',2)
+  Object.assign(event,{phase:'ready',round:2,match:t.room.match.id})
+  const chunk='~AAAAABC'
+  for(let n=0;n<2;n++){
+    t.act('choose',{index:0})
+    t.act('ink',{base:0,chunk})
+    if(n===0)g=t.restart()
+    t.act('guess',{text:g.word},g.players[1-n].id)
+    for(const p of g.players)t.act('result',{},p.id)
+  }
+  const sketch=t.finish()
+  assert.deepEqual(sketch.players.map(p=>[p.roundScore,p.change]),[[4,1],[4,1]])
+  assert.equal(sketch.events.filter(e=>e.text.includes('作画')).length,2)
+  assert.equal(t.room.festival.completed,2)
+  assert.equal(t.room.festival.phase,'awards')
+  const raw=JSON.stringify(sketch)
+  assert.ok(!raw.includes(chunk)&&!raw.includes('"word"')&&!raw.includes('"choices"'))
+  const {ranking,awards}=festivalScores(t.room.festival,t.room)
+  assert.deepEqual(ranking.map(r=>r.breakdown.special),[2,1])
+  assert.ok(awards.some(a=>a.kind==='dice'))
+  assert.equal(awards.find(a=>a.kind==='sketch').players.length,2)
 })

@@ -4,6 +4,15 @@ import {ink,white} from './draw.js'
 // The deadline determines eligibility. The duration is only a scale for the
 // bar, including actual extra seconds and any cap imposed by a timed round.
 function task(id,g){
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&id==='dice'){
+    if(g.phase==='show')return [8,'查看开盅结果','后进入下轮','']
+    return [20,g.bid?'加叫或开盅':'轮到你起叫',g.bid?'后自动开盅':'后自动起叫',g.bid?'已自动开盅':'已自动起叫']
+  }
+  if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&id==='sketch'){
+    if(g.phase==='choose')return [12,'选一个词来画','后自动选词','已自动选词']
+    if(g.phase==='draw')return [60,'画画或猜词','后揭晓答案','本题时间到']
+    return [8,'查看本题得分','后继续','']
+  }
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&id==='sync'){
     if(g.phase==='answer')return [25,'选出你的答案','后本题弃权','超时，本题弃权']
     if(g.phase==='predict')return [15,'猜全桌票数最高的选项','后放弃预测','超时，本题未预测']

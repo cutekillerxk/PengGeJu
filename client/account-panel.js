@@ -10,8 +10,7 @@ const digits = value => String(value).padStart(2, '0')
 const rate = (played, won) => played ? Math.round(won * 1000 / played) / 10 + '%' : '—'
 
 // These flags also remove the corresponding copy from single-game releases.
-const modes = typeof ENABLE_DDZ === 'undefined' || ENABLE_DDZ || ENABLE_UNO || ENABLE_POKER || (typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE) || (typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC) ||
-  (typeof ENABLE_SPY_PRACTICE !== 'undefined' && ENABLE_SPY_PRACTICE) ? [
+const modes = (typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE) ? [
   { label: '真人局', icon: 'people', note: '这里只统计全部由真人参与的对局' },
   { label: '陪练局', icon: 'robot', note: '有机器人参与的对局都计入陪练局' },
 ] : []

@@ -1,4 +1,8 @@
 import { gameSpecs } from './game-specs.js'
+import * as dice from './games/dice.js'
+import * as sketch from './games/sketch.js'
+import { diceAction } from './bots/dice.js'
+import { sketchAction } from './bots/sketch.js'
 import * as sync from './games/sync.js'
 import { syncAction } from './bots/sync.js'
 import * as spy from './games/spy.js'
@@ -29,6 +33,8 @@ const defaults = {
 }
 
 const adapters = {
+  dice: {engine:dice, bot:(view,id)=>diceAction(view,id)},
+  sketch: {engine:sketch, bot:sketchAction, allowExtend:()=>false},
   sync: {
     engine:sync, bot:syncAction, allowExtend:()=>false,
     options:room=>room.syncSettings||{},

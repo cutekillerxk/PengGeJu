@@ -1,7 +1,8 @@
 import {renderSound,sampleRate} from './sound-bank.js'
+import {arrangement,musicLoop} from './table-music.js'
 import {soundScene} from './sound-scene.js'
 
-const gestures={tap:45,lift:36,slide:54,drop:45}
+const gestures={tap:45,lift:36,slide:54,drop:45,rattle:220,pencil:110}
 const alerts=['turn','urgent','expiry','rescue','won','finish','award']
 
 // One lazy graph per client. Scheduling is in sample time, never setTimeout:
@@ -21,6 +22,38 @@ export function sounds(create,fallback,stopFallback){
       }catch{unavailable=true}
     }
     return !unavailable
+  }
+  let desired=null,track=null,lastLoop=null
+  function stopMusic(){
+    if(track)retire(track.source)
+    track=null
+  }
+  function updateMusic(){
+    if(track?.name===desired)return
+    stopMusic()
+    if(!desired||!volume||!ctx||!master||unavailable)return
+    // The loop is independent of the five short-lived effects. A device
+    // without looping audio can still play all the usual alerts.
+    try{
+      if(lastLoop?.name!==desired){
+        const pcm=musicLoop(desired,sampleRate)
+        const audio=ctx.createBuffer(1,pcm.length,sampleRate)
+        audio.getChannelData(0).set(pcm)
+        lastLoop={name:desired,audio}
+      }
+      const source=ctx.createBufferSource()
+      source.buffer=lastLoop.audio
+      source.loop=true
+      source.connect(master)
+      source.start(0)
+      track={name:desired,source}
+    }catch{desired=null}
+  }
+  play.music=theme=>{
+    const name=theme==null?null:arrangement(theme)
+    if(name===desired)return
+    desired=name
+    updateMusic()
   }
   function buffer(kind,hits){
     const stamp=hits?.map(Math.round).join(',')
@@ -78,9 +111,12 @@ export function sounds(create,fallback,stopFallback){
     if(!volume||!open())return
     try{
       if(ctx.state!=='running')ctx.resume?.()?.catch?.(()=>{})
+      updateMusic()
     }catch{}
   }
   play.stop=()=>{
+    desired=null
+    stopMusic()
     for(const source of live.keys())retire(source)
     last.clear()
     lastFallback=-Infinity

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="762" height="506" viewBox="0 0 762 506">
+  <defs>
+    <linearGradient id="sky" x1=".34" y1="1" x2=".79" y2="0">
+      <stop stop-color="#7bfab2"/><stop offset=".52" stop-color="#18c8b7"/><stop offset="1" stop-color="#116fa1"/>
+    </linearGradient>
+    <linearGradient id="fur" x2=".35" y2="1">
+      <stop stop-color="#fff"/><stop offset=".74" stop-color="#fff9ee"/><stop offset="1" stop-color="#ffd8bf"/>
+    </linearGradient>
+    <linearGradient id="rose" x1=".56" x2=".62" y2="1">
+      <stop stop-color="#ff8679"/><stop offset=".48" stop-color="#ff415c"/><stop offset="1" stop-color="#cb2246"/>
+    </linearGradient>
+    <linearGradient id="coat" x1=".31" x2=".61" y2="1">
+      <stop stop-color="#90f1ff"/><stop offset=".6" stop-color="#49a6fd"/><stop offset="1" stop-color="#4353dc"/>
+    </linearGradient>
+    <linearGradient id="orange" x1=".39" x2=".64" y2="1">
+      <stop stop-color="#ffee4c"/><stop offset="1" stop-color="#ff9022"/>
+    </linearGradient>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#ffe591"/><stop offset=".34" stop-color="#fffeda"/><stop offset=".54" stop-color="#ffad34"/><stop offset="1" stop-color="#ff72a1"/>
+    </linearGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <circle cx="5" cy="5" r="3.8" fill="#f1ff9b"/>
+    </pattern>
+    <path id="twinkle" d="M0-32Q4-5 28 0Q5 4 0 32Q-4 5-28 0Q-5-5 0-32Z"/>
+    <g id="ear">
+      <path d="M-31 0Q-74-148-5-144Q51-143 30 0" fill="url(#fur)"/>
+      <path d="M-11-8Q-41-116-7-116Q19-115 9-5Z" stroke="none" fill="#ff8fa6"/>
+    </g>
+    <g id="paw">
+      <path d="M-58 21Q-66-17-42-24Q-46-54-10-51Q16-67 42-35Q81-3 33 37Q5 58-32 49Z" fill="url(#fur)"/>
+      <path d="M-41-24Q-29-27-21-21M-10-51Q5-50 10-40" fill="none" stroke-width="6"/>
+    </g>
+    <g id="eye" stroke="none">
+      <ellipse rx="32" ry="42" fill="#191836"/>
+      <path d="M-26 17Q-4 29 24 10Q22 36 1 36Q-21 36-26 17Z" fill="#84456b"/>
+      <circle cx="-12" cy="-17" r="11" fill="#fff"/>
+      <use xlink:href="#twinkle" transform="translate(10 8) scale(.47)" fill="#ffef65"/>
+    </g>
+    <g id="paint">
+      <path d="M-38 10Q-45-11-8-25Q34-34 42-7Q48 19 10 23Q-29 34-38 10Z" stroke-width="6"/>
+      <path d="M-20-5Q-14-12 2-13" stroke="white" stroke-width="7" fill="none"/>
+    </g>
+  </defs>
+  <rect width="762" height="506" fill="url(#sky)"/>
+  <path d="M0 248Q120 17 675 0H0ZM762 57Q720 436 189 506H762Z" fill="url(#dots)" opacity=".42"/>
+  <path d="M0 318Q213 75 367 19L341 42Q545-16 762 20L762 97Q537 40 283 134L319 114Q128 215 0 370Z" fill="#bcfff1" opacity=".6"/>
+  <path d="M0 322Q142 184 282 129M412 6Q564-11 724 36" fill="none" stroke="#d0fff1" stroke-width="9"/>
+  <g stroke="#191936" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(583 250) rotate(13)">
+      <rect x="-20" y="-239" width="52" height="340" rx="13" fill="#ff9b4b"/>
+      <path d="M-8-214V-123" stroke="#fff08d"/>
+      <rect x="-147" y="-150" width="59" height="420" rx="11" fill="#de5f3e"/>
+      <rect x="88" y="-150" width="59" height="420" rx="11" fill="#de5f3e"/>
+      <rect x="-223" y="-156" width="430" height="326" rx="14" fill="#f9af7d"/>
+      <rect x="-207" y="-167" width="430" height="326" rx="13" fill="url(#fur)"/>
+      <rect x="-65" y="-193" width="143" height="42" rx="12" fill="url(#orange)"/>
+      <path d="M-38-180H39" stroke="#fff995"/>
+      <rect x="-232" y="147" width="457" height="43" rx="11" fill="#f99347"/>
+      <path d="M-173 161H192" stroke="#ffd25d"/>
+      <g transform="translate(-2 -6) rotate(-17)">
+        <path d="M-68-3L-142-66L-136 53Z" fill="#ff8757"/>
+        <path d="M-56-37L-37-91L14-59M-64 23L-30 70L6 46" fill="#ff8757"/>
+        <path d="M-91-3Q13-126 110-30L85-13L112-2Q55 112-91-3Z" fill="url(#orange)"/>
+        <path d="M19-54Q-26-16 10 40" fill="none"/>
+        <path d="M-22-34L-48-20L-26-3M-15 2L-38 12L-16 27" fill="none" stroke="#ff6c48"/>
+        <circle cx="46" cy="-26" r="13" fill="#191936"/>
+        <circle cx="42" cy="-30" r="5" fill="#fff" stroke="none"/>
+        <ellipse cx="37" cy="-1" rx="17" ry="9" fill="#ff7754" stroke="none"/>
+        <path d="M-108-31L-123-47M-111 2L-122 17" fill="none" stroke-width="6"/>
+        <g stroke="#1bb6cc" stroke-width="8" fill="none">
+          <circle cx="127" cy="-38" r="11"/>
+          <circle cx="112" cy="-83" r="17"/>
+          <path d="M-136 100Q-92 78-33 108Q0 126 43 99T131 99M33 73Q71 53 110 66"/>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(221 289) rotate(7)">
+      <path d="M-138 245Q-106 84 18 92Q140 90 174 255" fill="url(#coat)"/>
+      <path d="M-104 108Q-11 151 66 119L80 252H-84Z" fill="url(#orange)"/>
+      <circle cx="-48" cy="163" r="10" fill="#ff5761" stroke-width="6"/>
+      <use xlink:href="#ear" transform="translate(-97 -103) rotate(-23)"/>
+      <use xlink:href="#ear" transform="translate(62 -135) rotate(12)"/>
+      <path d="M-154-37Q-138-147 26-138Q147-136 162-31Q185 5 161 56Q134 129 6 130Q-99 134-148 76Q-188 28-154-37Z" fill="url(#fur)"/>
+      <path d="M-87-133Q-98-151-118-160Q-125-176-106-183Q-76-176-56-145" fill="url(#rose)"/>
+      <path d="M-170-34Q-249-90-133-142Q-43-189 68-162Q114-145 90-114Q-77-102-170-34Z" fill="url(#rose)"/>
+      <path d="M-150-33Q-40-89 81-96L92-121Q-42-125-177-46Z" fill="#472d67" stroke-width="7"/>
+      <path d="M-153-105Q-108-138-45-145M-21-148L-5-149" fill="none" stroke="#ffa6a8" stroke-width="12"/>
+      <path d="M-47-46Q-29-58-10-51M67-73Q87-81 111-65" fill="none" stroke-width="7"/>
+      <use xlink:href="#eye" transform="translate(-27 3) rotate(-5)"/>
+      <use xlink:href="#eye" transform="translate(100 -14) rotate(-10)"/>
+      <path d="M11 18Q28 28 40 13Q49 29 68 8Q76 73 49 80Q20 83 11 18Z" fill="#e8415e" stroke-width="7"/>
+      <path d="M30 61Q48 43 63 57Q56 95 30 61" stroke="none" fill="#ff9b97"/>
+      <g stroke="none">
+        <ellipse cx="-85" cy="45" rx="30" ry="17" fill="#ff9c8e"/>
+        <ellipse cx="130" cy="29" rx="21" ry="14" fill="#ff9c8e"/>
+      </g>
+      <path d="M-106 34L-57 25" stroke="#1cbcd4" stroke-width="12"/>
+      <path d="M-100 51L-64 44" stroke="#5552de" stroke-width="10"/>
+      <path d="M121 40L137 17" stroke="#fc5c6e" stroke-width="10"/>
+    </g>
+    <g transform="translate(404 393) rotate(-52)">
+      <path d="M-178-3Q-187-15 82-23V22Q-185 16-178-3Z" fill="url(#coat)"/>
+      <path d="M-61-4L41-10" stroke-width="7" stroke="#9feaff"/>
+      <path d="M94-19Q115-47 151-30Q173-18 194-31Q178 35 112 29L94 15Z" fill="#6f3e65"/>
+      <path d="M128-36Q146-34 155-27Q179-18 194-31Q179 20 146 23Q159-5 130-3Q113-8 128-36Z" fill="#ff693e" stroke-width="7"/>
+      <path d="M144-23L158-16" stroke="#ffc870" stroke-width="7"/>
+      <rect x="41" y="-26" width="66" height="52" rx="8" fill="url(#brass)"/>
+      <path d="M54-21V20M66-21V20" stroke-width="5"/>
+    </g>
+    <use xlink:href="#paw" transform="translate(386 429) rotate(-28) scale(1.1)"/>
+    <use xlink:href="#paw" transform="translate(104 422) rotate(17)"/>
+    <g transform="translate(114 506) rotate(-4)">
+      <path d="M-179 32Q-188-44-65-60Q73-77 139-38Q174-4 118 22Z" fill="#ffda9b"/>
+      <use xlink:href="#paint" transform="translate(-65 -44) rotate(-11)" fill="#ff4d70"/>
+      <use xlink:href="#paint" transform="translate(23 -50)" fill="#ffe237"/>
+      <use xlink:href="#paint" transform="translate(101 -31) rotate(15)" fill="#5473f7"/>
+    </g>
+    <g fill="#fff28f" stroke-width="5">
+      <use xlink:href="#twinkle" transform="translate(401 95) scale(1.2)"/>
+      <use xlink:href="#twinkle" transform="translate(59 135) scale(1.2)"/>
+      <use xlink:href="#twinkle" transform="translate(557 416) scale(1.5)"/>
+    </g>
+  </g>
+  <g fill="#fffbc7">
+    <use xlink:href="#twinkle" x="42" y="388"/>
+    <use xlink:href="#twinkle" x="477" y="44"/>
+    <circle cx="532" cy="57" r="8"/><circle cx="600" cy="448" r="7"/><circle cx="41" cy="203" r="7"/>
+  </g>
+</svg>

@@ -147,9 +147,25 @@ function lobby(ui,s,a,info,host,me,y){
     y+=61
   }
   const ready=online.filter(p=>p.ready).length
+  const canAdd=host&&info.practiceSize&&(room.gameId!=='spy'||room.spyPractice)&&room.gameId!=='sketch'
+  // Put the primary action before the grid. Adding guests, titles or a
+  // waiting list must not push "ready" another screen down.
+  if(!offline||!me?.busted){
+    const missing=online.length<info.min?'还差 '+(info.min-online.length)+' 人'+((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&canAdd?'，可添加机器人':''):
+      typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'&&online.length%2?'双人组队，请补齐或减少一人':
+      !online.some(p=>!p.bot)?'请至少安排一位真人上桌':
+      !offline&&ready<online.length?'等待 '+(online.length-ready)+' 位朋友准备':''
+    const settingsVersion=room.settingsVersion
+    if(missing)text(missing,w/2,y+11,13,muted,600,'center',w-8)
+    y+=missing?31:4
+    if(host)button('开始游戏',3,y,w-9,50,()=>a.send({type:'start',settingsVersion,serial:room.serial}),yellow,{disabled:!!missing,size:18})
+    else if(!me?.seated)button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'查看排队':'我要上桌',3,y,w-9,50,()=>a.open('seating'),yellow)
+    else button(me?.ready?'取消准备':'准备好了',3,y,w-9,50,()=>a.send({type:'ready',ready:!me?.ready,settingsVersion}),me?.ready?white:yellow,{size:18})
+    y+=65
+  }
   if(offline){
     const level={easy:'休闲',normal:'标准',hard:'高手'}[room.botLevel]||'标准'
-    text('单机 · '+level+'难度',6,y+13,14,ink,800,'left',w-134)
+    text(room.gameId==='sketch'?'单机 · 画猜练习':'单机 · '+level+'难度',6,y+13,14,ink,800,'left',w-134)
   }else{
     const waiting=seats.filter(p=>p.queue).length
     const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.invited?'查看邀请':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'上桌与观战':'观战中 · 上桌'
@@ -158,8 +174,7 @@ function lobby(ui,s,a,info,host,me,y){
     text('已准备  '+ready+' / '+online.length+(waiting?' · '+waiting+' 排队':''),6,y+13,14,ink,800,'left',w-134)
   }
   const count=seats.filter(p=>p.bot).length
-  const canAdd=host&&info.practiceSize&&(room.gameId!=='spy'||room.spyPractice)
-  if((ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd){
+  if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&canAdd){
     const label=offline?'机器人设置':count?'机器人 × '+count:'添加机器人'
     box(w-121,y-4,117,34,12,'#c9f1e3',null)
     icon('robot',w-101,y+13,18)
@@ -176,7 +191,7 @@ function lobby(ui,s,a,info,host,me,y){
     const x=2+i%cols*(cell+8),top=y+Math.floor(i/cols)*rowH
     const owner=p.id===room.hostId, mine=p.id===me?.id
     const cx=compact?x+cell/2:x+28,cy=top+(compact?25:32)
-    const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
+    const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
     box(x,top,cell,rowH-8,15,mine?'#fff3c8':p.online?white:'#eeedea',mine?'#edb741':'#e8e3d9',1.4)
     ui.avatar(p.avatar,cx,cy,compact?36:40,undefined,p.id)
     ui.seat(p.id,cx,cy,20)
@@ -192,7 +207,7 @@ function lobby(ui,s,a,info,host,me,y){
     text(team+status+score,left,top+(compact?73:43),12,p.ready&&p.online?'#08795b':muted,600,pos,avail)
     if(p.flair?.title)text(p.flair.title,left,top+(compact?91:60),12,'#674696',800,pos,avail)
     if(offline&&!mine)hit('互动 '+p.name,x,top,cell,rowH-8,()=>a.react(p.id))
-    else if(host&&!mine){
+    else if(host&&!mine&&!(room.gameId==='sketch'&&p.bot)){
       for(let j=0;j<3;j++)ui.dot(x+cell-17+j*4,top+9,1.2,muted)
       hit('管理'+p.name,x,top,cell,rowH-8,()=>a.open(p.bot?'kick':'manage',p.id))
     }
@@ -204,17 +219,7 @@ function lobby(ui,s,a,info,host,me,y){
     else text('本桌筹码和补码已用完，可返回游戏厅重新开桌',w/2,y+16,13,muted,600,'center',w-8)
     return y+56
   }
-  const missing=online.length<info.min?'还差 '+(info.min-online.length)+' 人'+((ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd?'，可添加机器人':''):
-    typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'&&online.length%2?'双人组队，请补齐或减少一人':
-    !online.some(p=>!p.bot)?'请至少安排一位真人上桌':
-    !offline&&ready<online.length?'等待 '+(online.length-ready)+' 位朋友准备':''
-  const settingsVersion=room.settingsVersion
-  if(missing)text(missing,w/2,y+11,13,muted,600,'center',w-8)
-  y+=missing?31:4
-  if(host)button('开始游戏',3,y,w-9,50,()=>a.send({type:'start',settingsVersion,serial:room.serial}),yellow,{disabled:!!missing,size:18})
-  else if(!me?.seated)button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'查看排队':'我要上桌',3,y,w-9,50,()=>a.open('seating'),yellow)
-  else button(me?.ready?'取消准备':'准备好了',3,y,w-9,50,()=>a.send({type:'ready',ready:!me?.ready,settingsVersion}),me?.ready?white:yellow,{size:18})
-  return y+66
+  return y+8
 }
 
 export function table(ui,s,a) {
@@ -232,6 +237,10 @@ export function table(ui,s,a) {
   const stamped=ENABLE_UNO&&room.gameId==='uno'||ENABLE_DDZ&&room.gameId==='ddz'
   const act=action=>{
     const {match,decision}=g
+    // Drawing is a stream. It shares one decision window with guesses.
+    if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'){
+      return a.send({type:'act',match,decision,action})
+    }
     const pending=s.local.pendingAction
     if(decision!==undefined && pending?.match===match && pending?.decision===decision && Date.now()-pending.at<2400)return
     s.local.pendingAction={match,decision,at:Date.now()}

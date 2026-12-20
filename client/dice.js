@@ -1,0 +1,318 @@
+import {ink,white,muted,yellow} from './draw.js'
+import {cup,die} from './dice-art.js'
+import {minimum,diceTotal,matches} from '../server/games/dice-rules.js'
+
+export const diceRules=[
+  '每人一盅 5 颗骰子，玩 3 轮。每轮自动摇好，左右拖动可晃盅，按住「看骰」偷看自己的点数，松手即隐藏。',
+  '猜全桌至少有几颗同一点数。起叫比人数多 1 颗起，顺时针加叫。比如上家叫 4 颗 3 点，你可以叫 4 颗 4 点，或 5 颗任意点。',
+  '1 点能当任意点。有人叫过 1 点后，这一轮的 1 点就只算 1 点。',
+  '不信上家就开盅。凑够上家叫的颗数，上家赢，否则你赢。每次限时 20 秒，超时自动开盅，无人叫过则自动起叫。',
+  '开盅双方赢家 +1，输家 −1，其他人不变。下轮让出手最少的人起叫，并列时从上轮起叫者的下家顺时针选。',
+  '3 轮后总分最高者各记 1 场胜利，全桌 0 分算平局。'
+]
+
+const mint='#a0efda', green='#0f624e', rose='#a62842', gold='#ffe18a'
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+const signed=n=>n>0?'+'+n:String(n)
+const seat=(g,id)=>g.players.find(p=>p.id===id)
+const name=(g,target,id)=>id===target?'你':seat(g,target).name
+const called=b=>b.count+' 颗 '+b.face+' 点'
+const wildText=g=>g.wild?'1 点万能':'1 只算 1'
+
+function cloth(ui,h){
+  if(ui.themeCloth)ui.themeCloth(3,3,ui.width-7,h-8,22,true)
+  else ui.box(3,3,ui.width-7,h-8,22,green,ink,2,3)
+}
+
+function seats(ui,g,id,a,row){
+  const {width:w,avatar,text,box,hit}=ui
+  const rows=g.players.length<=4?1:2, cols=Math.ceil(g.players.length/rows)
+  const size=clamp(row-25,30,Math.min(47,(w-22)/cols-36))
+  g.players.forEach((p,i)=>{
+    const count=i<cols?cols:g.players.length-cols
+    const width=Math.min(107,(w-22)/count)
+    const x=w/2+((i%cols)-(count-1)/2)*width
+    const y=41+Math.floor(i/cols)*row
+    const mine=p.id===id, active=p.id===g.turnId, caller=p.id===g.bid?.id
+    const cy=y+size/2+3,r=size/2
+    if(active)ui.dot(x,cy,r+3,yellow)
+    avatar(p.avatar,x,cy,size,undefined,p.id)
+    ui.seat(p.id,x,cy,r)
+    const sx=x+r+5
+    box(sx-11,cy+r-12,23,16,8,active?yellow:caller?mint:white,ink,1.1)
+    text(signed(p.points),sx+.5,cy+r-4,11,ink,800,'center')
+    text(mine?'我':p.name,x,y+size+16,12,active?gold:caller?mint:white,800,'center',width-3)
+    if(ui.allowReact)hit('互动 '+p.name,x-width/2,y,width,row,()=>a.react(p.id))
+  })
+  return 41+rows*row
+}
+
+function announcement(ui,g,id,y,h){
+  const {width:w,box,text}=ui,cx=w/2,cy=y+h/2
+  const bw=Math.min(294,w-40)
+  const b=g.bid
+  box(cx-bw/2,y+2,bw,h-4,(h-4)/2,'#10152b73',null)
+  if(!b){
+    text('至少叫 '+minimum(g,1)+' 颗 · 任选点数',cx,cy,h<46?15:18,white,800,'center')
+    return
+  }
+  const bidder=name(g,b.id,id)
+  const label=[...bidder].length>6?[...bidder].slice(0,5).join('')+'…':bidder
+  const x=cx-62+Math.min(61,([...label].length+3)*7)
+  text(label+' 叫了',x-5,cy,14,white,700,'right',bw-141)
+  text(called(b),x+5,cy,h<46?17:19,gold,900,'left',85)
+  die(ui,x+108,cy,h<46?21:26,b.face,{angle:.1})
+}
+
+// The server already rolled this cup. Moving it cannot cause a reroll or
+// send other players a clue about whether the local player has peeked.
+function gestures(ui,local,state,refresh,y,h,key){
+  const {width:w,drag,hit,sound}=ui
+  let origin
+  const finish=()=>{
+    local.peek=false
+    state.sway=0
+    refresh()
+  }
+  const continues=next=>next.match===key&&next.round===state.round&&next.phase==='bid'
+  const hold=()=>{
+    state.shake=null
+    state.peekAt=Date.now()
+    state.keyboard=false
+    local.peek=true
+    sound?.('lift')
+    refresh()
+  }
+  const shake=()=>{
+    state.shake=Date.now()
+    state.sway=0
+    sound?.('rattle')
+    refresh()
+  }
+  const x=w/2-Math.min(113,w*.32), width=w-2*x
+  const peekLabel='按住看骰'
+  hit(peekLabel,x,y+h-55,width,44,()=>{
+    // Native keyboard buttons have no hold event. Cover again automatically.
+    hold()
+    state.keyboard=true
+    setTimeout(refresh,1810)
+  })
+  drag?.(peekLabel,x,y+h-55,width,44,{
+    silent:true,continues,start:hold,move(){},cancel:finish,end:finish
+  })
+  const cupX=w/2-Math.min(110,(h-54)*.65)
+  hit('摇骰盅',cupX,y,w-2*cupX,h-55,shake)
+  drag?.('摇骰盅',cupX,y,w-2*cupX,h-55,{
+    silent:true,continues,
+    start(px){origin=px;state.shake=null;state.sway=0;local.peek=false;refresh()},
+    move(px){state.sway=clamp((px-origin)*.55,-24,24);refresh()},
+    cancel:finish,end:shake
+  })
+}
+
+function tray(ui,g,local,state,refresh,y,h){
+  const {width:w,box,text,icon,ctx}=ui
+  const now=Date.now(),cx=w/2
+  const hint=g.mine&&h>172
+  const height=h-55-(hint?24:0)
+  const size=Math.min(172,height*.81)
+  const cy=y+height*.5
+  const open=g.mine&&local.peek
+  if(g.mine)gestures(ui,local,state,refresh,y,h,g.match)
+  if(open){
+    const t=ui.lowFx?1:clamp((now-state.peekAt)/165,0,1)
+    if(t<1)ui.animating=true
+    const step=Math.min(78,(w-44)/5,height*.76)
+    g.mine.forEach((face,i)=>{
+      const rise=(1-t)**2
+      const x=cx+(i-2)*step*(1-rise*.63)
+      die(ui,x,cy-8*rise,step*(.72-.33*rise),face,{angle:(i%2?.07:-.07)+rise*.12,tilt:.16+rise*.14})
+    })
+  }else{
+    const t=state.shake==null||ui.lowFx?1:clamp((now-state.shake)/690,0,1)
+    const wave=t<1?Math.sin(t*20)*Math.sqrt(1-t):0
+    if(t<1)ui.animating=true
+    const angle=ui.reducedMotion?0:state.sway+wave*19
+    cup(ui,cx,cy,size,angle,Math.abs(angle)*.42)
+    if(!ui.lowFx)for(const sign of [-1,1]){
+      const x=cx+sign*Math.min(w*.35,size*.73)
+      icon('spark',x,cy-size*.11*sign,13+Math.abs(wave)*7,gold)
+      ui.dot(x+sign*12,cy-size*.11*sign+13,2.2,white)
+    }
+  }
+  if(!g.mine){
+    text('观战中 · 开盅后看全桌骰子',cx,y+h-34,14,white,700,'center')
+    return
+  }
+  if(hint)text(open?'只有你能看见':'左右拖动，摇一摇',cx,y+h-73,13,mint,700,'center')
+  const width=Math.min(226,w*.64), label=open?'松手盖回':'按住看骰'
+  box(cx-width/2,y+h-53,width,38,19,open?gold:'#12203bcc',open?ink:'#fff4cb9c',1.4)
+  text(label,cx,y+h-34,15,open?ink:white,800,'center')
+}
+
+function stepper(ui,x,y,delta,disabled,change) {
+  const {box,line,hit}=ui
+  const label=delta>0?'增加颗数':'减少颗数'
+  const color=disabled?'#d6d3cc':ink
+  box(x-20,y-18,40,36,12,disabled?'#eeece4':ui.down===label?gold:white,color,1.5)
+  line([x-7,y,x+7,y],color,2.5)
+  if(delta>0)line([x,y-7,x,y+7],color,2.5)
+  if(!disabled)hit(label,x-22,y-21,44,42,()=>change(delta))
+}
+
+function controls(ui,g,act,state,refresh,y,h){
+  const {width:w,button,text,box,hit}=ui
+  const max=diceTotal(g), min=minimum(g,6), small=h<218
+  const {face,count}=state
+  const bottom=y+h-(small?46:56)
+  const split=Math.round((w-10)*.37)
+  ui.actionClock(4,y,w-9,small?33:38)
+  const open=()=>act({type:'challenge',round:g.round})
+  if(min>max){
+    text('已经叫到最大，只能开盅',w/2,y+h*.45,16,ink,800,'center')
+    button('开盅',4,bottom,w-10,44,open,yellow)
+    return
+  }
+  const update=delta=>{
+    state.count=clamp(count+delta,min,max)
+    if(state.count<minimum(g,face))state.face=g.bid.face+1
+    refresh()
+  }
+  const cy=y+(small?59:73)
+  stepper(ui,25,cy,-1,count===min,update)
+  text(count+' 颗',80,cy,20,ink,900,'center')
+  stepper(ui,135,cy,1,count===max,update)
+  const hint=face===1&&g.wild?'叫 1 后取消万能':g.bid&&count===g.bid.count?'点数不升，加 1 颗':'全桌共 '+max+' 颗'
+  text(hint,w-6,cy,13,face===1&&g.wild?rose:muted,700,'right',w-167)
+  const step=(w-5)/6, size=small?28:Math.min(35,step*.59)
+  const top=cy+(small?24:29), height=bottom-top-8
+  for(let i=1;i<=6;i++){
+    const x=4+(i-1)*step, cx=x+(step-5)/2, dy=top+height/2
+    const chosen=face===i, disabled=minimum(g,i)>max
+    if(chosen)box(x,top,step-5,height,14,ink,null)
+    ui.ctx.save()
+    if(disabled)ui.ctx.globalAlpha*=.37
+    die(ui,cx,dy-1,size,i,{selected:chosen,flat:true})
+    ui.ctx.restore()
+    if(!disabled)hit('选择 '+i+' 点',x-2,top,step-1,height,()=>{
+      state.face=i
+      state.count=Math.max(count,minimum(g,i))
+      refresh()
+    })
+  }
+  if(g.bid)button('开盅',4,bottom,split-4,small?42:47,open,'#ffafad')
+  const x=g.bid?split+10:4
+  button('叫 '+called(state),x,bottom,w-6-x,small?42:47,
+    ()=>act({type:'bid',round:g.round,count,face}),yellow)
+}
+
+function waiting(ui,g,id,y){
+  const {width:w,text,box}=ui
+  box(4,y,w-9,42,14,'#dff5ee',null)
+  text('等 '+name(g,g.turnId,id)+' 叫骰',16,y+21,15,green,800,'left',w-92)
+  text(Math.max(0,Math.ceil((g.deadline-ui.now)/1000))+' 秒',w-18,y+21,15,green,800,'right')
+  y+=54
+  const calls=g.players.filter(p=>p.lastBid)
+  if(!calls.length){
+    text('起叫后，轮到你可以加叫或开盅',w/2,y+18,14,muted,700,'center')
+    text('凑够叫的数量，叫的人赢',w/2,y+46,14,muted,700,'center')
+    return
+  }
+  text('本轮最近一次叫骰',6,y+10,13,muted,700)
+  const cols=w>365&&calls.length>4?3:2
+  const width=(w-7)/cols
+  calls.forEach((p,i)=>{
+    const x=4+(i%cols)*width, cy=y+38+Math.floor(i/cols)*30
+    box(x,cy-13,width-4,26,9,p.id===g.bid.id?gold:white,null)
+    text(name(g,p.id,id),x+7,cy,12,ink,800,'left',width-83)
+    text(called(p.lastBid),x+width-12,cy,12,green,800,'right')
+  })
+}
+
+function reveal(ui,g,id,a,state){
+  const {width:w,box,text,avatar,hit}=ui
+  const {winnerId,challengerId,actual}=g.result
+  const end=g.phase==='ended'
+  const won=g.winnerIds.includes(id)
+  const seconds=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
+  const title=end?won?'你赢了！':g.winnerIds.length?'三轮总成绩':'全桌打平':'第 '+g.round+' 轮开盅'
+  cloth(ui,142)
+  text(title,20,28,18,gold,900)
+  text(end?'3 轮结束':seconds+' 秒后下一轮',w-20,28,13,white,750,'right')
+  const enough=winnerId===g.bid.id
+  const verdict=actual+' 颗 · '+(enough?'够数':'不够')
+  die(ui,39,73,32,g.bid.face,{angle:-.09,selected:true})
+  text(name(g,g.bid.id,id)+' 叫了',68,57,12,white,700,'left',w-182)
+  text(called(g.bid),68,81,18,gold,900)
+  text(verdict,w-19,71,w<340?16:19,white,900,'right')
+  const challenger=name(g,challengerId,id)
+  text(challenger+' 开盅，'+(enough?'叫家赢':'质疑成功')+' · '+wildText(g),w/2,112,13,white,700,'center',w-35)
+  const rows=end?[...g.players].sort((a,b)=>b.points-a.points):g.players
+  const row=clamp((ui.height-176)/rows.length,42,67)
+  const step=clamp((w-157)/5,26,Math.min(45,row*.75))
+  const size=step*.68
+  text('玩家',6,158,12,muted,800)
+  text('金色计入',w-67-step*2.5,158,12,muted,800,'center')
+  text('总分',w-9,158,12,muted,800,'right')
+  const t=ui.lowFx?1:clamp((Date.now()-state.revealedAt)/390,0,1)
+  if(t<1)ui.animating=true
+  for(const [i,p] of rows.entries()){
+    const cy=176+row*(i+.5)-3
+    const best=end&&g.winnerIds.includes(p.id), win=p.id===winnerId
+    const delta=win?'+1':p.id===g.result.loserId?'−1':''
+    const n=p.dice.filter(v=>matches(v,g.bid.face,g.wild)).length
+    box(3,cy-row/2+3,w-7,row-6,12,best?'#ffebad':win?'#d8f7ec':white,null)
+    const r=Math.min(17,(row-12)/2)
+    avatar(p.avatar,24,cy,r*2,best?'happy':undefined,p.id)
+    ui.seat(p.id,24,cy,r)
+    const label=p.id===id?'我':p.name
+    const left=w-69-step*5
+    text(label,45,cy-8,13,ink,800,'left',left-48)
+    text(best?'优胜':delta?'本轮 '+delta:'',45,cy+8,11,win?green:delta?rose:muted,800,'left',left-45)
+    if(ui.allowReact)hit('互动 '+p.name,4,cy-row/2+3,left,row-6,()=>a.react(p.id))
+    for(const [j,v] of p.dice.entries()){
+      const drift=(1-clamp((t-.07*j)/.72,0,1))**2
+      die(ui,left+(j+.5)*step,cy-6*drift,size,v,{
+        angle:drift*.24,selected:matches(v,g.bid.face,g.wild),flat:size<22
+      })
+    }
+    text('×'+n,w-50,cy,12,n?green:muted,800,'center')
+    text(signed(p.points),w-12,cy,16,ink,900,'right')
+  }
+  return 176+row*rows.length
+}
+
+export function dice(ui,g,id,act,local,refresh,a){
+  const {width:w,text}=ui
+  if(local.cup?.round!==g.round||local.cup?.match!==g.match){
+    local.cup={round:g.round,match:g.match,shake:g.bid?null:Date.now(),sway:0}
+    local.peek=false
+  }
+  const state=local.cup
+  if(g.result){
+    local.peek=false
+    state.revealedAt??=Date.now()
+    return reveal(ui,g,id,a,state)
+  }
+  if(state.keyboard&&Date.now()-state.peekAt>1800)local.peek=false
+  if(state.turn!==g.turnId){
+    state.turn=g.turnId
+    state.face=g.bid&&g.bid.face<6?g.bid.face+1:2
+    state.count=minimum(g,state.face)
+  }
+  const rows=g.players.length<=4?1:2
+  const row=clamp((ui.height-310)/4,52,79)
+  const h=clamp(ui.height*.35,202,245)
+  const table=clamp(ui.height-h-12,196+rows*row,474+rows*row)
+  cloth(ui,table)
+  text('第 '+g.round+' / '+g.total+' 轮',22,24,14,gold,800)
+  text('全桌 '+diceTotal(g)+' 颗',w/2,24,13,white,700,'center')
+  text(wildText(g),w-22,24,13,g.wild?mint:gold,800,'right')
+  const y=seats(ui,g,id,a,row)
+  const bar=clamp((table-y)*.21,40,58)
+  announcement(ui,g,id,y,bar)
+  tray(ui,g,local,state,refresh,y+bar,table-y-bar)
+  if(g.turnId===id)controls(ui,g,act,state,refresh,table+7,h)
+  else waiting(ui,g,id,table+7)
+  return table+7+h
+}

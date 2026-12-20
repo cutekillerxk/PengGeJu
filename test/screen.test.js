@@ -19,7 +19,7 @@ async function setup(t, persistent = false) {
   const store = db && {...db, close:db.flush}
   async function boot() {
     http = createServer()
-    stop = attachRooms(http, {accounts, store, games:['poker','uno','ddz'], clock:() => now})
+    stop = attachRooms(http, {accounts, store, games:['poker','uno','ddz','dice','sketch'], clock:() => now})
     http.listen(0, '127.0.0.1')
     await once(http, 'listening')
   }
@@ -410,4 +410,53 @@ test('SQLite 恢复跨游戏赛程和积分，重启后结算不重入，保留�
   assert.deepEqual(next.festival.ranking,result.festival.ranking)
   host.send(request)
   assert.match((await host.read('error')).message,/已更新/)
+})
+
+test('画猜真人房只传增量笔迹，重连取回完整画布，猜词与绘画共用一段时钟',async t=>{
+  const {a,b,connect,pair,advance}=await setup(t)
+  a.send({type:'switch',gameId:'sketch'})
+  const lobby=await a.state()
+  await b.state()
+  a.send({type:'bots',count:1})
+  assert.match((await a.read('error')).message,/真人/)
+  b.send({type:'ready',ready:true,settingsVersion:lobby.settingsVersion})
+  await Promise.all([a.state(),b.state()])
+  a.send({type:'start'})
+  const [first,viewer]=await Promise.all([a.state(),b.state()])
+  const tv=await pair()
+  const [player,guesser]=first.game.turnId===a.id?[a,b]:[b,a]
+  const sheet=first.game.turnId===a.id?first:viewer
+  assert.equal(sheet.game.choices.length,3)
+  assert.ok(!tv.room.game.choices)
+  player.send({type:'act',action:{type:'choose',index:0,round:1}})
+  const [artist,guest,screen]=await Promise.all([player.state(),guesser.state(),tv.state()])
+  assert.ok(artist.game.word&&!guest.game.word&&!screen.game.word)
+  for(let base=0;base<12;base++){
+    const chunk=base?'ABC':'~AAAA'
+    advance(180)
+    player.send({type:'act',action:{type:'ink',round:1,base,chunk}})
+    for(const p of [player,guesser,tv]){
+      const msg=await p.read('sketchInk')
+      assert.deepEqual(msg,{type:'sketchInk',match:artist.serial,round:1,rev:base+1,chunk})
+    }
+  }
+  const replacement=await connect()
+  replacement.send({type:'resume',token:tv.token})
+  await replacement.read('paired')
+  assert.equal((await a.read('screenStatus')).status,'live')
+  const restored=await replacement.state()
+  assert.equal(restored.game.ink,'~AAAA'+'ABC'.repeat(11))
+  assert.equal(restored.game.deadline,screen.game.deadline)
+  assert.equal(restored.game.clockMs,60000)
+  assert.ok(!restored.game.word&&!restored.game.choices)
+  player.send({type:'act',action:{type:'undo',round:1,base:12}})
+  const [undo,,erased]=await Promise.all([player.state(),guesser.state(),replacement.state()])
+  assert.equal(erased.game.ink,'')
+  assert.equal(undo.game.decision,guest.game.decision)
+  player.send({type:'act',action:{type:'ink',round:1,base:13,chunk:'~AAAA'}})
+  for(const p of [player,guesser,replacement])await p.read('sketchInk')
+  guesser.send({type:'act',action:{type:'guess',round:1,text:artist.game.word}})
+  const revealed=await replacement.state()
+  assert.equal(revealed.game.phase,'result')
+  assert.equal(revealed.game.word,artist.game.word)
 })

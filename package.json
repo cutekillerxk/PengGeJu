@@ -1,6 +1,6 @@
 {
   "name": "penggeju",
-  "version": "0.22.0",
+  "version": "0.26.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,6 +18,8 @@
     "test:screen": "node scripts/screen-playtest.js",
     "test:next": "node scripts/next-playtest.js",
     "test:growth": "node scripts/growth-playtest.js",
+    "test:dice": "node scripts/dice-playtest.js",
+    "test:sketch": "node scripts/sketch-playtest.js",
     "test:sync": "node scripts/sync-playtest.js",
     "test:gifts": "node scripts/gift-playtest.js",
     "test:playtests": "node scripts/run-playtests.js",

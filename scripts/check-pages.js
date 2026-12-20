@@ -17,6 +17,7 @@ const types = {
 const games = [
   ['ddz', /^选牌 .+ #17$/], ['spy', /^查看我的词语$/], ['poker', /^亮牌$/],
   ['uno', /^盖住手牌$/], ['fuse', /^手牌 /], ['sync', /^选择 A /],
+  ['dice', /看骰|骰盅|摇骰/], ['sketch', /^输入答案$/],
 ]
 
 // Host only the built files. In particular there is no fallback for /, /lan,
@@ -192,6 +193,8 @@ async function exercise(browser, device, width, height) {
         await press(button('音效设置'))
         await press(button('音量 50%'))
         await press(button('试听发牌'))
+        await press(button('开启音乐'))
+        await press(button('关闭音乐'))
         await press(button('关闭'))
         await press(menu)
       }
@@ -227,7 +230,7 @@ try {
   await exercise(browser, 'desktop', 1440, 900)
   await exercise(browser, 'mobile', 390, 844)
   assert.deepEqual(issues, [])
-  console.log('通过桌面、手机的大屏积分、颁奖、送花与弱动效检查，以及十二次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
+  console.log('通过桌面、手机的大屏积分、颁奖、送花与弱动效检查，以及十六次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
 } finally {
   try { await browser?.close() } finally { server.close() }
 }

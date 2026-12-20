@@ -1,3 +1,6 @@
+import {drawInk} from '../sketch-ink.js'
+import {appendInk} from '../live-ink.js'
+import {die} from '../dice-art.js'
 import {$,draw,el,portrait} from './draw.js'
 import {standings,ceremony,ceremonyPages,modeName,planned,stageText,stepText} from './festival.js'
 import {screenEffects} from './effects.js'
@@ -6,7 +9,7 @@ import {gameSpecs} from '../../server/game-specs.js'
 
 export {$}
 const titles=Object.fromEntries(gameSpecs.map(g=>[g.id,g.title]))
-const phases={preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',bid:'叫分',play:'出牌',
+const phases={choose:'选词',draw:'画猜中',show:'开盅',preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',bid:'叫分',play:'出牌',
   reveal:'看词',speak:'发言',vote:'投票',answer:'选答案',predict:'猜多数',result:'本题揭晓',
   route:'放回警报',rescue:'搭档救援',drawn:'摸牌',color:'选色',penalty:'罚摸',uno:'报 UNO',ended:'本局结束'}
 const suitIcons={h:'♥',s:'♠',d:'♦',c:'♣'}
@@ -38,6 +41,8 @@ function badge(game,id,p){
   }
   if(id==='spy')return !p.alive?'已出局':game.phase==='reveal'?(p.confirmed?'看过了':'看词中'):
     game.phase==='vote'?(p.voted?'已投票':'思考中'):game.turnId===p.id?'正在发言':'在场'
+  if(id==='dice')return p.points+' 分'+(game.result?.winnerId===p.id?' · 本轮胜':'')
+  if(id==='sketch')return p.score+' 分 · '+(end?'猜中 '+p.hits+' 题':p.solved?'猜中了':p.id===game.turnId?'画手':'猜词')
   if(id==='sync')return end?'猜中 '+p.hits+' 题':game.phase==='result'?'已揭晓':p.done?'已提交':'思考中'
   if(id==='fuse')return p.team+' 队 · '+(!p.alive?'已出局':p.count+' 张')
   if(id==='ddz')return game.phase==='bid'?(p.bid==null?'等待叫分':p.bid?p.bid+' 分':'不叫'):
@@ -61,6 +66,14 @@ function seat(room,p,turn){
   return node
 }
 const metric=(name,value)=>el('metric',el('small',name),el('number',value))
+function paintSheet(canvas,ink){
+  if(!canvas)return
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#fff'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  drawInk(ctx,ink,0,0,canvas.width,canvas.height)
+}
+
 function center(room){
   const game=room.game
   const id=room.gameId
@@ -74,6 +87,31 @@ function center(room){
     return el('middle',portrait(),el('prompt',plannedRound?'第 '+room.festival.round+' 轮准备中':'等朋友到齐'),el('hint',players.length+' 人入座 · 请在手机上准备'))
   }
   const g=game, dir=g.direction===-1?'逆时针':'顺时针'
+  if(id==='sketch'){
+    if(g.phase==='choose')return el('middle',portrait(game.players.find(p=>p.id===g.turnId),'focus'),
+      el('prompt','画手正在选词'),el('hint','准备好，看看谁先猜中'))
+    const canvas=document.createElement('canvas')
+    canvas.width=1024
+    canvas.height=768
+    canvas.id='public-sheet'
+    paintSheet(canvas,g.ink)
+    const clue=g.word?'答案 · '+g.word:[g.category,g.length+' 个字'].join(' · ')
+    return el('middle sketch-stage',canvas,el('hint',clue+'　'+g.players.filter(p=>p.solved).length+' 人猜中'))
+  }
+  if(id==='dice'){
+    const {bid,result}=g
+    if(!bid)return el('middle',el('prompt','准备起叫'),el('hint','每人 5 颗 · 1 点可作万能'))
+    const canvas=draw(document.createElement('canvas'),106,106,ui=>die(ui,53,53,68,bid.face,{angle:-.09}))
+    const summary=result?'实有 '+result.actual+' 颗 · '+who(result.winnerId)+' 赢得本轮':
+      who(bid.id)+' 叫了 '+bid.count+' 颗 '+bid.face+' 点'
+    const detail=result?el('cup-row',...g.players.map(p=>{
+      const row=draw(document.createElement('canvas'),114,28,ui=>p.dice.forEach((value,i)=>
+        die(ui,12+i*22.5,13,18,value,{flat:true,selected:value===bid.face||value===1&&g.wild})))
+      return el('cup-info',el('cup-name',p.name),row)
+    })):el('hint',g.wild?'1 点可作万能 · 加叫或开盅':'已叫过 1 点 · 只数本点')
+    return el('middle'+(result?' opened':''),el('hint',summary),
+      el('pot dice-bid',canvas,el('pot-num','× '+bid.count)),detail)
+  }
   if(id==='poker'){
     const board=el('middle',el('pot',el('chip','★'),'底池',el('pot-num',g.pot)),
       cards(g.board,5),el('hint','盲注 '+g.smallBlind+' / '+g.bigBlind+'　·　本轮下注 '+g.currentBet))
@@ -121,12 +159,12 @@ function table(room){
   const g=room.game, id=room.gameId
   const ps=g?.players??room.players.filter(p=>p.seated!==false).slice(0,12)
   const ended=g?.phase==='ended'
-  const turn=ended?null:g?.phase==='rescue'?g.rescuerId:g?.turnId
+  const turn=ended||g?.phase==='result'?null:g?.phase==='rescue'?g.rescuerId:g?.turnId
   const player=ps.find(p=>p.id===turn)
   const left=el('side left'),right=el('side right')
   ps.forEach((p,i)=>(i<Math.ceil(ps.length/2)?left:right).append(seat(room,p,turn)))
-  const phase=!g?'候场':phases[g.phase]||'进行中'
-  const sub=id==='sync'&&g?'第 '+g.round+' / '+g.total+' 题':g?'第 '+(room.partyCount+(ended?0:1)||1)+' 局':'已玩 '+room.partyCount+' 局'
+  const phase=!g?'候场':id==='dice'&&g.phase==='bid'?'叫点':phases[g.phase]||'进行中'
+  const sub=id==='dice'&&g?'第 '+g.round+' / '+g.total+' 轮':(id==='sync'||id==='sketch')&&g?'第 '+g.round+' / '+g.total+' 题':g?'第 '+(room.partyCount+(ended?0:1)||1)+' 局':'已玩 '+room.partyCount+' 局'
   const top=el('heading',el('subject',titles[id]),el('phase',phase),el('sub',sub))
   const bottom=el('focus')
   if(ended){
@@ -251,6 +289,10 @@ export function start(){
   },120)
   return msg=>{
     if(msg.type==='screenReact')return effects.react(room,msg)
+    if(msg.type==='sketchInk'){
+      if(appendInk(room,msg))paintSheet($('public-sheet'),room.game.ink)
+      return
+    }
     const {room:next,now}=msg
     skew=now-Date.now()
     const prev=room,oldView=view

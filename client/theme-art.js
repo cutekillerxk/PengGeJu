@@ -16,10 +16,13 @@ const arcade = {
 }
 const styles = {
   '':party, night, arcade,
-  sea:{...party, felt:['#156485','#0a405b'],light:['#e3fbff','#b5e5f9'],back:['#2e9fd2','#144d95']},
-  peach:{...party, felt:['#8b405d','#51233f'],light:['#ffe8eb','#f7cada'],back:['#e45c85','#9f284a']},
-  lilac:{...party, felt:['#67468b','#3b265f'],light:['#f1e7ff','#d9c9f5'],back:['#aa69cf','#5f318c']}
+  sea:{motif:'sea',felt:['#156485','#0a405b'],light:['#e3fbff','#b5e5f9'],back:['#2e9fd2','#144d95'],trim:'#aaffed'},
+  peach:{motif:'peach',felt:['#8b405d','#51233f'],light:['#ffe8eb','#f7cada'],back:['#e45c85','#9f284a'],trim:'#ffdfac'},
+  lilac:{motif:'lilac',felt:['#67468b','#3b265f'],light:['#f1e7ff','#d9c9f5'],back:['#aa69cf','#5f318c'],trim:'#f7daff'}
 }
+
+// Reduced motion keeps still art. Only the frame budget removes detail.
+const detail=ui=>!ui.lowFx||ui.reducedMotion
 
 function shade(ctx,y,h,colors) {
   const g=ctx.createLinearGradient?.(0,y,0,y+h)
@@ -58,6 +61,68 @@ function heart({ctx,line},x,y,r) {
   ctx.restore()
 }
 
+function flower(ui,x,y,r,color) {
+  for(let i=0;i<5;i++) {
+    const a=i*Math.PI*.4
+    ui.dot(x+Math.sin(a)*r*.58,y-Math.cos(a)*r*.58,r*.427,color)
+  }
+  ui.dot(x,y,r*.29,'#ffe579')
+}
+
+function emblem(ui,style,x,y,r) {
+  const {ctx,dot,line}=ui
+  if(style.motif==='sea'){
+    // The ridge of the wave folds around a small pearl.
+    ctx.beginPath()
+    ctx.moveTo(x+r,y+r*.55)
+    ctx.bezierCurveTo(x-r*.48,y+r*1.7,x-r*1.8,y-r*.73,x+r*.19,y-r)
+    ctx.bezierCurveTo(x+r*.69,y-r,x+r,y-r*.57,x+r*.95,y-r*.27)
+    ctx.bezierCurveTo(x-r*.29,y-r*1.03,x-r*.28,y+r*1.09,x+r,y+r*.55)
+    ctx.fillStyle='#93ffed'
+    ctx.fill()
+    dot(x+r*.54,y+r*.09,r*.225,white)
+    dot(x-r*.84,y-r*.76,r*.1,white)
+  }else if(style.motif==='peach'){
+    dot(x-.33*r,y+.13*r,r*.724,'#ffd2a5')
+    dot(x+.33*r,y+.13*r,r*.724,'#ff9a8e')
+    line([x+r*.02,y-r*.45,x+r*.39,y-r*1.02,x+r*.96,y-r*.98,x+r*.52,y-r*.57],null,0,'#b6f4af')
+    dot(x-r*.57,y-r*.12,r*.14,white)
+  }else flower(ui,x,y,r,'#ffdefb')
+}
+
+function foil(ui,style,x,y,w,h,m,accent) {
+  const {ctx,path,line,dot}=ui
+  const cx=x+w/2,cy=y+h/2
+  ctx.save()
+  path(x+m,y+m,w-2*m,h-2*m,m*1.4)
+  ctx.clip()
+  if(style===arcade){
+    grid(ui,w,y+h*.71,h*.29,'#ff86ef74',x)
+  }else{
+    // Wide diagonal reflections with a narrow line along the bevel.
+    line([x,y+h*.68,x+w,y-h*.08],'#fffff51c',m*3.8)
+    line([x,y+h*.813,x+w,y+h*.053],'#fffde932',m*.59)
+  }
+  if(style===night){
+    ctx.translate(cx,cy)
+    ctx.rotate(-.59)
+    ctx.beginPath()
+    ctx.ellipse(0,0,w*.427,w*.108,0,0,2*Math.PI)
+    ctx.strokeStyle='#fff1b794'
+    ctx.lineWidth=m*.34
+    ctx.stroke()
+    dot(-w*.371,w*.052,m*.71,accent)
+  }else if(style!==arcade){
+    for(const k of [-1,1]){
+      const py=cy+k*(h/2-3.25*m)
+      line([cx-3.7*m,py,cx-1.4*m,py],accent,m*.34)
+      line([cx+1.4*m,py,cx+3.7*m,py],accent,m*.34)
+      star(ui,cx,py,m*.9,accent)
+    }
+  }
+  ctx.restore()
+}
+
 // One card-back illustration is shared by the stock, backs in motion, and
 // the picker preview. No face or card identity is needed for these layers.
 function card(ui,style,x,y,w,h,r) {
@@ -71,6 +136,7 @@ function card(ui,style,x,y,w,h,r) {
   box(x,y,w,h,r,white,ink,Math.min(1.7,m*.65))
   const fill=backColor||(tiny?style.back[1]:shade(ctx,y,h,style.back))
   box(x+m,y+m,w-2*m,h-2*m,Math.max(.6,r-m),fill,null)
+  if(detail(ui)&&size>=40)foil(ui,style,x,y,w,h,m,accent)
   if (!tiny) {
     box(x+2*m,y+2*m,w-4*m,h-4*m,r*.48,null,accent,m*.37)
     for (const k of [-1,1]) {
@@ -84,7 +150,10 @@ function card(ui,style,x,y,w,h,r) {
       }
     }
   }
-  if (style===night) {
+  if (style.motif) {
+    if(!tiny)dot(cx,cy,size*.313,'#29183d38',accent,m*.43)
+    emblem(ui,style,cx,cy,size*.224)
+  } else if (style===night) {
     if (!tiny) {
       dot(cx,cy,size*.31,null,'#ffed9f66',m*.37)
       star(ui,cx-size*.22,cy+size*.22,size*.067,white)
@@ -115,6 +184,16 @@ function evening(ui,w,h,fade,rail) {
     const sx=(i*.618+.047)%1,sy=(i*37%23+2)/42
     if(Math.abs(sx-x/w)>.115) star(ui,sx*w,sy*h,h*(i%4?.013:.036),'#fff4d7')
   }
+  if(detail(ui)&&h>=55){
+    // A shooting star, then two long wisps of cloud below the moon.
+    const x=w*(rail?.61:.33)
+    line([x,h*.31,x+h*.49,h*.065,x+h*.087,h*.299],null,0,'#ffefcbc2')
+    star(ui,x,h*.31,h*.044,'#ffedc4')
+    for(const t of [.17,.62]){
+      ui.box(w*t,.491*h,h*.435,h*.033,3,'#f9ceff55',null)
+      ui.box(w*t+h*.273,.55*h,h*.248,h*.019,3,'#f9ceff66',null)
+    }
+  }
   for(let i=0;i<2;i++) {
     const points=[-1,h]
     for (let j=0;j<=16;j++) {
@@ -123,16 +202,24 @@ function evening(ui,w,h,fade,rail) {
     }
     line([...points,w+1,h],null,0,i?'#1e234b':'#373872')
   }
-  // Little amber windows along the mountain ridge.
+  // A village silhouette behind the field of play.
+  if(detail(ui)&&h>=55){
+    for(const t of [.07,.14,.4,.49,.74,.81,.94]){
+      const x=w*t,y=h*(.778+Math.cos(t*57)*.04),r=Math.max(3,h*.052)
+      line([x-r,h,x-r,y,x,y-r,x+r,y,x+r,h],null,0,'#1e234b')
+      ctx.fillStyle='#ffe3ad'
+      ctx.fillRect(x-r*.19,y,r*.38,r*.54)
+    }
+  }
   ctx.fillStyle='#ffc589'
   for (const t of [.07,.09,.114,.421,.44,.47,.74,.75,.78,.81,.839,.94]) {
     ctx.fillRect(w*t,(.83+.04*Math.sin(14*t))*h,Math.max(1,.025*h),Math.max(1,h*.026))
   }
 }
 
-function grid(ui,w,y,h,color) {
-  for(let i=-5;i<=5;i++) ui.line([w*(.5+i*.061),y,w*(.5+i*.175),y+h],color,1)
-  for (const f of [0,.085,.21,.39,.65,1]) ui.line([0,y+f*h,w,y+f*h],color,1)
+function grid(ui,w,y,h,color,x=0) {
+  for(let i=-5;i<=5;i++) ui.line([x+w*(.5+i*.061),y,x+w*(.5+i*.175),y+h],color,1)
+  for (const f of [0,.085,.21,.39,.65,1]) ui.line([x,y+f*h,x+w,y+f*h],color,1)
 }
 
 function sunset(ui,w,h,fade,rail) {
@@ -167,6 +254,18 @@ function sunset(ui,w,h,fade,rail) {
   ctx.fillStyle='#241244'
   ctx.fillRect(0,h*.82,w,h*.18)
   grid(ui,w,h*.82,h*.18,fade?'#de72fa':'#b54bd2')
+  if(detail(ui)&&h>=62){
+    // Stepped light panels on the skyline. They share the pixel heart's grid.
+    const s=h*.021
+    for(const t of [.064,.131,.227,.342,.708,.8,.88,.96]){
+      const x=Math.round(t*w)
+      ctx.fillStyle='#53efdf'
+      ctx.fillRect(x,h*.741,s*1.3,s)
+      ctx.fillRect(x+s*2.5,h*.741,s*1.3,s)
+      ctx.fillStyle='#ff81d8'
+      ctx.fillRect(x,h*.784,s*3.8,s)
+    }
+  }
 }
 
 function bunting(ui,w,h) {
@@ -178,6 +277,10 @@ function bunting(ui,w,h) {
     const color=['#ff8988',yellow,'#93ffdb','#bfadff'][i%4]
     line([a+3,b,mid,(y+b)*.5+Math.min(w/n*.67,h*.24),x-3,y],null,0,color)
     line([a,b,x,y],'#fff9cb',1.2)
+    if(detail(ui)&&h>=50){
+      dot(x,y+3,5,'#ffe58438')
+      dot(x,y+3,2,'#fff6c1')
+    }
     a=x;b=y
   }
   for (let i=0;i<12;i++) {
@@ -188,14 +291,79 @@ function bunting(ui,w,h) {
   }
 }
 
+function garden(ui,style,w,h){
+  const {dot,line,ctx}=ui
+  const r=Math.min(w*.084,h*.21)
+  if(style.motif==='sea'){
+    dot(w*.69,h*.44,r*1.4,'#fff0ac26')
+    dot(w*.69,h*.44,r,'#ffe49d')
+    for(const [layer,fill] of ['#209abb','#0c6fa1','#074377'].entries()){
+      const y=h*(.58+layer*.15)
+      ctx.beginPath()
+      ctx.moveTo(0,h)
+      ctx.lineTo(0,y)
+      for(let i=0;i<8;i++)ctx.quadraticCurveTo((i+.5)*w/8,y+((i+layer)%2?1:-1)*h*.27,(i+1)*w/8,y)
+      ctx.lineTo(w,h)
+      ctx.fillStyle=fill
+      ctx.fill()
+      ctx.strokeStyle='#abf7ed'
+      ctx.lineWidth=Math.max(.8,r*.066)
+      ctx.stroke()
+    }
+  }else{
+    const lilac=style.motif==='lilac'
+    for(const sign of [-1,1]){
+      ctx.save()
+      if(sign===1){ctx.translate(w,0);ctx.scale(-1,1)}
+      line([0,h*.61,w*.105,h*.19,w*.176,h*.12,w*.294,0],style.trim,r*.17)
+      for(const [j,t] of [.023,.081,.119,.201,.265].entries()){
+        const x=w*t,y=h*(.515-t*2)
+        const size=r*(j%2?.72:1)
+        if(lilac){
+          line([x,y,x,y+size*1.7],'#e9b5fa',size*.113)
+          for(let i=0;i<4;i++)dot(x+(i%2?1:-1)*size*.19,y+size*i*.48,size*(.47-i*.072),i<2?'#ac9cff':'#edccff')
+        }else{
+          flower(ui,x,y,size*.88,j%2?'#ff9eac':'#fff2e3')
+        }
+      }
+      ctx.restore()
+    }
+  }
+  for(let i=0;i<8;i++)star(ui,w*((.618*i+.056)%1),h*(.47+(i*7%9)*.058),r*(i%3?.102:.24),style.trim)
+}
+
 function scene(ui,style,w,h,fade=false,rail=false) {
   if(style===night) evening(ui,w,h,fade,rail)
   else if(style===arcade) sunset(ui,w,h,fade,rail)
   else {
     ui.ctx.fillStyle=shade(ui.ctx,0,h,style.felt)
     ui.ctx.fillRect(0,0,w,h)
-    bunting(ui,w,h)
+    if(style.motif)garden(ui,style,w,h)
+    else bunting(ui,w,h)
   }
+}
+
+function inlay(ui,style,w,h,r,dark){
+  const {ctx,box}=ui
+  ctx.save()
+  if(style===arcade || style===night) {
+    ctx.globalAlpha*=dark?.44:.16
+    const bh=Math.min(h*.66,w*.46)
+    ctx.translate(0,h-bh)
+    scene(ui,style,w,bh,true)
+  }else if(style.motif){
+    ctx.globalAlpha*=dark?.23:.19
+    const bh=Math.min(h*.53,w*.43)
+    if(style.motif==='sea')ctx.translate(0,h-bh)
+    garden(ui,style,w,bh)
+  }else{
+    ctx.globalAlpha*=dark?.18:.29
+    bunting(ui,w,Math.min(84,h*.39))
+  }
+  ctx.restore()
+  // Recess the felt into the rail. Keep the centre clear for names and cards.
+  box(1,1,w-2,h-2,r-1,null,dark?'#110e283b':'#40427f20',6)
+  box(3,3,w-6,h-6,r-3,null,dark?'#fff5ca58':'#ffffffa3',1.3)
 }
 
 function cloth(ui,style,x,y,w,h,r,dark) {
@@ -207,17 +375,7 @@ function cloth(ui,style,x,y,w,h,r,dark) {
   box(0,0,w,h,r,shade(ctx,0,h,colors),dark?ink:'#17163c30',1.5)
   path(1,1,w-2,h-2,r-1)
   ctx.clip()
-  ctx.save()
-  if(style===arcade || style===night) {
-    ctx.globalAlpha*=dark?.44:.16
-    const bh=Math.min(h*.66,w*.46)
-    ctx.translate(0,h-bh)
-    scene(ui,style,w,bh,true)
-  } else {
-    ctx.globalAlpha*=dark?.18:.29
-    bunting(ui,w,Math.min(84,h*.39))
-  }
-  ctx.restore()
+  if(detail(ui))inlay(ui,style,w,h,r,dark)
   // Keep instructions and stock counts clear on compact dark surfaces.
   if (dark && h<300 && (style===arcade || style===night)) {
     ctx.fillStyle=shade(ctx,h-80,70,['#130f2b00','#130f2b9e'])

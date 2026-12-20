@@ -7,10 +7,10 @@ const green='#097758', mint='#b6f0d8', lavender='#eae3ff'
 const plus=v=>v>0?'+'+v:String(v)
 const duration=ms=>Math.floor(ms/60000)+'′'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'″'
 const title=id=>gameById[id]?.title||'好友局'
-const mode=id=>(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&id==='practice'?'陪练':'好友'
+const mode=id=>(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&id==='practice'?'陪练':'好友'
 const record=p=>p.won+' 胜 / '+p.played+' 局'
 const levels={easy:'休闲',normal:'标准',hard:'高手'}
-const practiceLabel=(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)?'陪练':''
+const practiceLabel=(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)?'陪练':''
 const practiceCount=r=>practiceLabel&&r.practice?'含 '+r.practice+' 局'+practiceLabel:''
 
 export function partyMessage(s,a,msg){
@@ -53,7 +53,7 @@ function seating(ui,s,a,w) {
   else button(me.queue?'退出排队':me.invited?'暂不加入':me.seated?(current?'下局观战':'改为观战'):'观战中',26+bw,78,bw,43,()=>cmd('watch'),white,{size:14,disabled:!choice&&!me.invited})
   let y=164
   if(host&&!current){
-    if((ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC) && game.practiceSize && (room.gameId!=='spy'||room.spyPractice)){
+    if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE) && game.practiceSize && room.gameId!=='sketch' && (room.gameId!=='spy'||room.spyPractice)){
       text('机器人难度',2,y+10,15)
       text('调整后需重新准备',w-2,y+10,12,muted,500,'right')
       const size=(w-20)/3
@@ -191,8 +191,10 @@ function overview(ui,s,a,w,report,platform){
     for(const p of d.players){
       box(0,y,w,43,12,p.won?'#d6f6e7':white,null)
       avatar(p.avatar,24,y+21,29)
-      text(p.name,47,y+21,14,ink,700,'left',w-148)
-      text(plus(p.change)+' 分',w-13,y+21,15,p.won?green:muted,800,'right')
+      const points=p.roundScore!=null
+      text(p.name,47,y+21,14,ink,700,'left',w-(points?180:148))
+      const score=points?p.roundScore+' 分 · 战绩 '+plus(p.change):plus(p.change)+' 分'
+      text(score,w-13,y+21,points?13:15,p.won?green:muted,800,'right',points?116:90)
       y+=48
     }
     y=recapMoments(ui,w,y,d.moments,item=>{m.extra=item;pick(item)})

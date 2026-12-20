@@ -54,6 +54,7 @@ export function botPanel(ui,s,a,w,game){
   if(ENABLE_UNO&&room.gameId==='uno')tip=easy?'不会质疑，偶尔会放过漏报。':'按本局房规出牌，留意漏报。'
   if(ENABLE_POKER&&room.gameId==='poker')tip=room.fullhouse&&total===6&&!easy?'六人桌已启用本地 Deep CFR 模型。':'按手牌、公共牌和底池估算胜率。'
   if(typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse')tip='与你共享手牌和情报，危急时帮你拆弹。'
+  if(typeof ENABLE_DICE!=='undefined'&&ENABLE_DICE&&room.gameId==='dice')tip='只看自己的骰子和公开叫点，判断是否开盅。'
   if(typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room.gameId==='sync')tip='先各自选答案，再独立猜全桌的选择。'
   if(s.offline)return soloBots(ui,s,a,w,game,count,tip)
   if(!n)tip=max?'只保留真人座位，随时可以再添加。':'真人座位已满，暂时没有空位。'

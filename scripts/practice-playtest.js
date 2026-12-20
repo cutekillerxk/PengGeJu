@@ -54,7 +54,7 @@ async function begin(gameId, title, size) {
   await click('单人陪练')
   await button('陪练' + title).waitFor()
   assert.equal(await button('陪练谁是卧底').count(), 1)
-  assert.equal(await page.getByRole('button',{name:/^陪练/}).count(), 6)
+  assert.equal(await page.getByRole('button',{name:/^陪练/}).count(), 8)
   if (gameId === 'ddz') await click('休闲')
   if (gameId === 'poker') await shot('select')
   await click('陪练' + title)

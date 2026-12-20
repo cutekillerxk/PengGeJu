@@ -1,9 +1,11 @@
-import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec} from '../server/game-specs.js'
+import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec, diceSpec, sketchSpec} from '../server/game-specs.js'
 import {spy} from './spy.js'
 import {poker} from './poker.js'
 import {uno} from './uno.js'
 import {fuse} from './fuse.js'
 import {ddz} from './ddz.js'
+import {dice,diceRules} from './dice.js'
+import {sketch,sketchRules,sketchSoloRules} from './sketch.js'
 import {sync} from './sync.js'
 
 function fuseRules(solo){
@@ -31,7 +33,7 @@ export const games=[
       '默认从全库随机抽一对。房主也可以选择一个主题或自建词库。每局独立抽取，可能重复。']
   },
   ENABLE_UNO && {
-    ...unoSpec,render:uno,time:'5–10',tag:'欢乐卡牌',color:'#ff5055',tagColor:'#ffafa1',
+    ...unoSpec,coverFocus:.34,render:uno,time:'5–10',tag:'欢乐卡牌',color:'#ff5055',tagColor:'#ffafa1',
     soloRules:['每人 7 张。接同色、同数字或同符号的牌，先出完获胜。',
       '没牌可出时摸 1 张。剩一张牌前记得点「报 UNO」。',
       '在对局设置中选择经典局或欢乐局，也可以更改 +4 质疑和整局时限。'],
@@ -47,7 +49,7 @@ export const games=[
       '炸弹、王炸、春天、反春各翻倍。']
   },
   ENABLE_POKER && {
-    ...pokerSpec,render:poker,time:'5',tag:'策略棋牌',color:'#188f74',tagColor:'#99edd0',
+    ...pokerSpec,coverFocus:.26,render:poker,time:'5',tag:'策略棋牌',color:'#188f74',tagColor:'#99edd0',
     rules:['同房首次带入 1000，手数不限。输光可补 1000 一次，或向朋友借筹码。房主可调盲注。',
       '依次过牌、跟注、加注或弃牌。公共牌分三次翻开，依次为 3、1、1 张。',
       '用七张牌里的最佳五张比大小。其他人都弃牌时，剩下的人直接获胜。',
@@ -58,7 +60,7 @@ export const games=[
     rules:fuseRules(false),soloRules:fuseRules(true)
   },
   typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC && {
-    ...syncSpec,render:sync,time:'3–5',tag:'全员同猜',color:'#bd3563',tagColor:'#ffbbcd',
+    ...syncSpec,coverFocus:.79,render:sync,time:'3–5',tag:'全员同猜',color:'#bd3563',tagColor:'#ffbbcd',
     rules:[
       '一局 5 题。大家同时答题，25 秒内选出自己的答案，点「锁定答案」。选人题可以选自己。',
       '接下来有 15 秒，猜包括自己在内的全桌哪项得票最多。猜中任一并列第一都算对。未作答不能预测，少于两人作答就跳过本题。',
@@ -66,6 +68,13 @@ export const games=[
       '累计猜中最多的玩家各记 1 分，可以并列。无人猜中不加分。整局无人有效预测则不记战绩。',
       '默契度是所有有效题中，每两人选择相同的比例。'
     ]
+  },
+  typeof ENABLE_DICE!=='undefined'&&ENABLE_DICE && {
+    ...diceSpec,render:dice,time:'3–6',tag:'察言观色',color:'#2459ba',tagColor:'#9bceff',rules:diceRules
+  },
+  typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH && {
+    ...sketchSpec,render:sketch,time:'3–12',tag:'脑洞画室',color:'#0e888c',tagColor:'#99f4e2',
+    rules:sketchRules,soloRules:sketchSoloRules
   }
 ].filter(Boolean).map(game=>({...game,range:game.min===game.max?String(game.min):game.min+'–'+game.max}))
 export const gameById=games.reduce((map,g)=>{map[g.id]=g;return map},Object.create(null))

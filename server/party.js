@@ -107,6 +107,8 @@ function pokerEvents(hand, g, now) {
 }
 
 function title(gameId, g) {
+  if (gameId === 'dice') return g.winnerIds.length ? '开盅 '+g.total+' 轮 · 最高 '+Math.max(...g.players.map(p=>p.points))+' 分' : '开盅平局'
+  if (gameId === 'sketch') return '猜中 '+g.players.reduce((n,p)=>n+p.hits,0)+' 人次 · 最高 '+Math.max(...g.players.map(p=>p.score))+' 分'
   if (gameId === 'sync') return g.winnerIds.length ? '最高猜中 ' + Math.max(...g.players.map(p=>p.hits)) + ' 题' : '本局无人猜中'
   if (gameId === 'spy') return g.winner === 'spy' ? '卧底胜利' : '平民胜利'
   if (gameId === 'uno') return { time: '限时结算', blocked: '按剩牌分结算', empty: '率先出完手牌' }[g.endReason]
@@ -186,7 +188,9 @@ function summarize(data, hand, g, results, now) {
       credit(data, hand, seat, g, change)
       if (seat.uid) feats.set(seat.uid, achievements(hand,seat,data.players.get(identity(seat)),p,change>0))
     }
-    return { ...profile(seat), bot: seat.bot, change, won: change > 0 }
+    const roundScore=gameId==='sketch'?p.score:gameId==='dice'?p.points:undefined
+    return { ...profile(seat), bot: seat.bot, change, won: change > 0,
+      ...(roundScore==null?{}:{roundScore}) }
   })
   const winners = players.filter(p => p.won).map(p => p.name)
   const summary = {
@@ -264,7 +268,21 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
       data.current = null
       return
     }
-    if (hand.gameId === 'sync') syncEvents(hand, g, now)
+    if(hand.gameId==='dice' && g.result && hand.tallied!==g.round){
+      hand.tallied=g.round
+      const seat=hand.seats.get(g.result.winnerId)
+      const caught=g.result.winnerId===g.result.challengerId
+      if(caught){
+        seat.catches=(seat.catches||0)+1
+        seat.honors.add('识破吹牛')
+      }
+      add(hand,now,'第 '+g.round+' 轮，叫 '+g.bid.count+' 颗 '+g.bid.face+' 点，实有 '+g.result.actual+' 颗，'+seat.name+(caught?' 识破吹牛':' 守住叫点'))
+    }else if(hand.gameId==='sketch' && g.phase==='result' && hand.tallied!==g.round){
+      hand.tallied=g.round
+      const artist=hand.seats.get(g.turnId),count=g.players.filter(p=>p.solved).length
+      if(count && count===g.players.filter(p=>p.id!==g.turnId&&!p.bot).length)artist.honors.add('一画就懂')
+      add(hand,now,'第 '+g.round+' 题，'+artist.name+' 作画，'+count+' 人猜中')
+    }else if (hand.gameId === 'sync') syncEvents(hand, g, now)
     else if (hand.gameId === 'spy') spyEvents(hand, g, now)
     else if (hand.gameId === 'poker') {
       const key = [g.phase, g.turnId, g.pot, g.lastEvent?.id].join('/')

@@ -2,6 +2,9 @@ import { gameSpecs } from './game-specs.js'
 
 const modes = ['all', 'friends', 'practice']
 const games = ['all', ...gameSpecs.map(g => g.id)]
+// Column identifiers come exclusively from the server's static game registry.
+const scoreColumns = gameSpecs.map(({id}) =>
+  `SUM(CASE WHEN r.game_id='${id}' THEN r.change ELSE 0 END) AS "score_${id}"`).join(', ')
 const fields = new Set(['uid', 'q', 'mode', 'gameId', 'page', 'sort', 'scope', 'label'])
 const labels = ['normal', 'test', 'suspect']
 const scopes = new Map([
@@ -107,16 +110,18 @@ function directory(db, { q, label, scope, filter, values, requested, order }, no
   const paging = pagination(total, requested, 12)
   const users = db.all(`SELECT ${userFields},
     COUNT(r.uid) AS played, SUM(CASE WHEN r.change>0 THEN 1 ELSE 0 END) AS won, MAX(r.at) AS lastAt,
-    SUM(CASE WHEN r.game_id='spy' THEN r.change ELSE 0 END) AS spy,
-    SUM(CASE WHEN r.game_id='uno' THEN r.change ELSE 0 END) AS uno,
-    SUM(CASE WHEN r.game_id='ddz' THEN r.change ELSE 0 END) AS ddz,
-    SUM(CASE WHEN r.game_id='poker' THEN r.change ELSE 0 END) AS poker,
-    SUM(CASE WHEN r.game_id='fuse' THEN r.change ELSE 0 END) AS fuse,
-    SUM(CASE WHEN r.game_id='sync' THEN r.change ELSE 0 END) AS sync
+    ${scoreColumns}
     ${userSource}${join}${search} GROUP BY u.uid
     ORDER BY ${order} LIMIT ? OFFSET ?`,
     [...params, paging.pageSize, (paging.page - 1) * paging.pageSize])
-    .map(({ spy, uno, ddz, poker, fuse, sync, ...user }) => ({ ...user, scores: { spy, uno, ddz, poker, fuse, sync } }))
+    .map(user => {
+      const scores = {}
+      for (const {id} of gameSpecs) {
+        scores[id] = user['score_'+id]
+        delete user['score_'+id]
+      }
+      return {...user, scores}
+    })
   return { summary, analytics, ...paging, users }
 }
 

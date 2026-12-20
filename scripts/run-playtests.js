@@ -9,6 +9,7 @@ requireIsolatedTest()
 // addresses, user credentials or the management tool's --cloud option.
 const scripts = {
   festival: 'festival-playtest.js', screen: 'screen-playtest.js', next: 'next-playtest.js', growth: 'growth-playtest.js', sync: 'sync-playtest.js',
+  dice: 'dice-playtest.js', sketch: 'sketch-playtest.js',
   gifts: 'gift-playtest.js',
   'spy-bots': 'spy-practice-playtest.js', bots: 'bot-playtest.js', uno: 'uno-playtest.js',
   'ddz-bots': 'ddz-bot-playtest.js', ddz: 'ddz-playtest.js', fuse: 'fuse-playtest.js',

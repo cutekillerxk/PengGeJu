@@ -115,6 +115,18 @@ export function selectMoments(hand, g, players) {
     case 'ddz': ddzMoments(g, players, offer); break
     case 'uno': unoMoments(hand, g, players, offer); break
     case 'fuse': fuseMoments(g, offer); break
+    case 'dice': {
+      const top=[...hand.seats.values()].sort((a,b)=>(b.catches||0)-(a.catches||0))[0]
+      if(top.catches)offer(55,'caught','当场识破',top.name+' 成功识破了 '+top.catches+' 次吹牛',top)
+      else offer(45,'steady','稳稳守住','这一局每次开盅都守住了叫点')
+      break
+    }
+    case 'sketch': {
+      const artists=[...hand.seats.values()].filter(p=>p.honors.has('一画就懂'))
+      if(artists.length)offer(68,'artist','一画就懂',artists[0].name+' 画的这一题，大家都猜中了',artists[0])
+      else offer(44,'sketch','画猜接力','全桌累计猜中 '+g.players.reduce((n,p)=>n+p.hits,0)+' 人次')
+      break
+    }
     case 'sync': syncMoments(hand, g, offer); break
     case 'spy': {
       if (g.winner === 'spy') {

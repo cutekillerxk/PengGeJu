@@ -137,7 +137,7 @@ test('仅卧底版本隐藏不可用游戏、陪练页签及对应文案，空�
   const { outputFiles } = buildSync({
     entryPoints: ['client/account-panel.js'], platform: 'browser', bundle: true, write: false,
     format: 'esm', target: 'es2018', charset: 'utf8', minify: true,
-    define: { ENABLE_SYNC:'false', ENABLE_FUSE:'false', ENABLE_SPY: 'true', ENABLE_SPY_PRACTICE:'false', ENABLE_DDZ: 'false', ENABLE_UNO: 'false', ENABLE_POKER: 'false' },
+    define: { ENABLE_PRACTICE:'false', ENABLE_SYNC:'false', ENABLE_FUSE:'false', ENABLE_SPY: 'true', ENABLE_SPY_PRACTICE:'false', ENABLE_DDZ: 'false', ENABLE_UNO: 'false', ENABLE_POKER: 'false' },
   })
   assert.doesNotMatch(outputFiles[0].text, /\buno\b|\bddz\b|poker|地主|德州|收益|机器人|陪练/i)
 })

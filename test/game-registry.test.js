@@ -14,6 +14,8 @@ const specs = [
   ['poker', '德州扑克', 2, 9, 6],
   ['fuse', '拆弹搭档', 4, 10, 4],
   ['sync', '默契大考验', 3, 12, 6],
+  ['dice', '吹牛骰子', 2, 8, 4],
+  ['sketch', '你画我猜', 2, 12, 2],
 ]
 
 test('大厅描述与服务器注册项一致，公共元数据不包含引擎或策略', () => {
@@ -36,6 +38,7 @@ function table(gameId) {
   const seated = Array.from({length: adapter.practiceSize}, (_, i) => ({
     id: 'p' + i, name: '机·' + i, avatar: i, bot: true, tokenHash: 'private', scores: {},
   }))
+  if(gameId==='sketch')seated[1].bot=false
   const previous = { dealerId: 'gone', seats: ['p0', 'gone', 'p1', 'p2'] }
   const room = {
     gameId, hostId: host.id, players: [host, ...seated], seats: new Set(seated.map(p => p.id)),
@@ -98,7 +101,7 @@ test('开局适配保留卧底词源、轮庄、房规、筹码、盲注和双�
 
 test('胜场、斗地主净分与德州实际带入额分开计算，平局不触发负方让位', () => {
   const hand = { winnerIds: ['p0'] }
-  for (const id of ['spy', 'uno', 'fuse', 'sync']) {
+  for (const id of ['spy', 'uno', 'fuse', 'sync', 'dice', 'sketch']) {
     const game = games.get(id)
     const changes = ['p0','p1'].map(id => game.score(hand, { id }))
     assert.deepEqual(changes, [1, 0])
@@ -113,15 +116,15 @@ test('胜场、斗地主净分与德州实际带入额分开计算，平局不�
   }
 })
 
-test('六种引擎共用计时与机器人调度，按首位机器人截止时间仅执行一次，不误记模型回退', () => {
-  const times = { spy: 45000, uno: 15000, ddz: 45000, poker: 30000, fuse: 20000, sync: 25000 }
+test('八种引擎共用计时与机器人调度，按首位机器人截止时间仅执行一次，不误记模型回退', () => {
+  const times = { spy: 45000, uno: 15000, ddz: 45000, poker: 30000, fuse: 20000, sync: 25000, dice: 20000, sketch: 12000 }
   for (const [id] of specs) {
     const room = table(id)
     const g = room.game
     assert.equal(g.clockMs, g.phase === 'color' ? 5000 : times[id])
     const [job] = room.botJobs
     assert.ok(job && room.seats.has(job.id) && job.at > now && job.at < g.deadline, id)
-    assert.equal(canExtend(room, job.id, now), id !== 'spy' && id !== 'sync')
+    assert.equal(canExtend(room, job.id, now), !['spy','sync','sketch'].includes(id))
     assert.equal(canExtend(room, room.hostId, now), false)
     assert.equal(canExtend(room, job.id, g.deadline), false)
     const original = room.botJobs

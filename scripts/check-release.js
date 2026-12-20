@@ -7,6 +7,17 @@ const build=GAMES=>execFileSync(process.execPath,['scripts/build.js','--release'
   stdio:'inherit'
 })
 const read=name=>readFileSync(fixture+name,'utf8')
+for (const [id,title,other] of [['dice','吹牛骰子','你画我猜'],['sketch','你画我猜','吹牛骰子']]){
+  build(id)
+  assert.deepEqual(JSON.parse(read('web/games.json')),[id])
+  for(const file of ['wechat/game.js','web/app.js']){
+    const code=read(file)
+    assert.ok(code.includes(title)&&code.includes('单人陪练'))
+    assert.ok(!code.includes(other))
+    assert.doesNotMatch(code,/德州扑克|谁是卧底|拆弹搭档|抓漏报|王炸|默契大考验/)
+    assert.deepEqual(readdirSync(fixture+file.split('/')[0]+'/assets').sort(),['click.wav','party.png',id+'.png'].sort())
+  }
+}
 build('sync')
 assert.deepEqual(JSON.parse(read('web/games.json')),['sync'])
 for(const file of ['wechat/game.js','web/app.js']){

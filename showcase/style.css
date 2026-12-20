@@ -34,7 +34,7 @@ button canvas{width:100%;display:block}
 .heading{margin:38px 0 18px;justify-content:space-between}
 h2{font-size:26px;letter-spacing:-.04em}
 .heading p,footer{color:#54586d;font-size:14px;font-weight:600}
-.grid{display:grid;gap:18px;grid-template-columns:repeat(6,minmax(0,1fr))}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{display:block;overflow:hidden;border:var(--edge);box-shadow:3px 4px var(--ink);border-radius:21px;background:white}
 .fresh{position:relative}
 .fresh::before{content:'新玩法';position:absolute;top:9px;left:9px;font-size:12px;font-weight:850;border:2px solid var(--ink);padding:3px 9px;border-radius:16px;transform:rotate(-6deg);background:#adf5db;box-shadow:0 2px var(--ink)}

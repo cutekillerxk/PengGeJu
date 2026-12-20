@@ -3,6 +3,7 @@
 const ink='#181933',white='#fffdf4',pink='#ff969b'
 const fur=[white,'#fda14c','#343553','#fffaff','#ffb6bb',white,'#fff1ca','#ffb94d']
 const bg=['#ffc536','#64d9c2','#ba92ff','#7ecaff','#ffda4e','#ff8767','#8ce0ae','#ffb6d7']
+const accent=['#a675ee','#ff4762','#69dfcd','#ff88ae','#68b4ff','#36d8ee','#48c091','#ec5847']
 const sides=[-1,1]
 const tau=Math.PI*2
 const cat=i=>i===0||i===2||i===7
@@ -18,6 +19,28 @@ function arc(c,x,y,w,h,color,edge=null,lw){
 function curve(c,x,y,cx,cy,ex,ey,color,width){
   c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(cx,cy,ex,ey)
   fill(c,null,color,width)
+}
+
+// Silhouettes and colours stay consistent as the character nods or waves.
+// Leave the eyes, brows and mouth free for the live expressions.
+function collar(ui,i){
+  const {ctx:c,box,dot,line}=ui
+  if(i===1||i===6){
+    line([-10,14,10,14,1,22,-10,14],ink,1.4,accent[i])
+    line([-4,16,.5,19,3,17],white,1)
+  }else if(i===2||i===7){
+    box(-10,14,20,4.5,2,accent[i],ink,1.2)
+    dot(0,19,3.2,'#ffd64d',ink,1.3)
+    line([-1.45,19,1.45,19],ink,1)
+    dot(-1,17.6,.56,white)
+  }else{
+    c.beginPath()
+    c.moveTo(0,16)
+    c.bezierCurveTo(9,10,9,25,0,19)
+    c.bezierCurveTo(-9,25,-9,10,0,16)
+    fill(c,accent[i],ink,1.3)
+    dot(0,17.6,1.9,accent[i],ink,1.15)
+  }
 }
 
 function ears(ui,i,color,ear){
@@ -49,7 +72,7 @@ function ears(ui,i,color,ear){
   }
 }
 
-function head(ui,i,p,color){
+function head(ui,i,p,color,detail){
   const {ctx:c,dot,box,line}=ui
   ears(ui,i,color,p.ear||0)
   // Single broad head silhouette with shaded lower cheeks.
@@ -73,6 +96,11 @@ function head(ui,i,p,color){
   if(i===7)for(let j=-1;j<=1;j++)line([j*5,-11,j*4,j===0?-5:-6.5],'#cf6027',2.9)
   if(i===2)arc(c,-.5,-8,4,1.2,'#5b5a79')
   if(i===6||i===7)box(-7,2,14,11,6,white,null)
+  if(detail){
+    curve(c,-13,-4.1,-10,-8.6,-6,-8.8,'#ffffff75',1.35)
+    if(i===4)line([-2,-8,.5,-6,3.5,-8],'#f0798b',1.35)
+    if(i===6)for(const side of sides)dot(10*side,-4,1.4,'#cf8946')
+  }
   if(p.burnt){
     for(const s of sides){
       dot(s*14,-4,8,'#29213247');dot(s*13,10,6,'#29213232')
@@ -80,6 +108,7 @@ function head(ui,i,p,color){
     }
   }
   c.restore()
+  if(detail&&!p.burnt&&i===3)ui.icon('spark',-11,-10,9,'#ffcd45')
 }
 
 function eye(ui,s,i,mood,blink,small){
@@ -174,6 +203,7 @@ export function portrait(ui,index,x,y,size,p){
   const {ctx:c,dot,line}=ui
   const i=fur[index]?index:0
   const color=fur[i],small=size<30||ui.lowFx
+  const detail=!small&&size>=42
   const {mood,bob=0,tilt=0,wave=0}=p
   c.save()
   c.lineCap='round';c.lineJoin='round'
@@ -183,12 +213,16 @@ export function portrait(ui,index,x,y,size,p){
   if(!small){
     dot(7,-14,20,'#ffffff34')
     if(p.active)for(const s of sides)line([s*19,-7,s*20,-4],white,2)
+    if(detail)dot(0,0,21.5,null,'#ffffff80',1.4)
   }
   c.translate(0,bob)
   arc(c,0,20,12,10,color,ink)
-  if(!small)arc(c,0,21,7,6,i===2?'#8180a5':'#fff6de')
+  if(!small){
+    arc(c,0,21,7,6,i===2?'#8180a5':'#fff6de')
+    collar(ui,i)
+  }
   c.save();c.rotate(tilt)
-  head(ui,i,p,color)
+  head(ui,i,p,color,detail)
   face(ui,i,p,small)
   c.restore()
   if(!small||mood==='salute'||mood==='happy'){

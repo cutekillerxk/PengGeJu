@@ -68,7 +68,7 @@ def pending(root):
         require(isinstance(job.get('id'), str) and hashlib.sha256(job['id'].encode()).hexdigest() == file.stem
                 and ('gathering' not in job or re.fullmatch(r'[a-f0-9]{20}', str(job['gathering'])))
                 and safe_number(job.get('at')) and job.get('mode') in ('friends', 'practice')
-                and job.get('gameId') in ('ddz', 'poker', 'spy', 'uno', 'fuse', 'sync')
+                and job.get('gameId') in ('ddz', 'poker', 'spy', 'uno', 'fuse', 'sync', 'dice', 'sketch')
                 and isinstance(rows, list) and 1 <= len(rows) <= 12
                 and all(isinstance(row, dict) and safe_number(row.get('change'))
                         and re.fullmatch(r'[1-9][0-9]{7}', str(row.get('uid')))

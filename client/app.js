@@ -1,3 +1,4 @@
+import {appendInk} from './live-ink.js'
 import {stageChange,drawStage,clearStage} from './table-stage.js'
 import {prepareLook,drawFrames} from './wardrobe.js'
 import {painter,ink,white} from './draw.js'
@@ -45,6 +46,7 @@ export function run(platform){
   const s={
     offline:!!platform.offline,online:false,ping:null,room:null,session:invited&&invited!==saved?.code?null:saved,
     resumeRooms:[],returning:'',
+    music:storage.get('music')==='on',
     volume:savedVolume>=.1&&savedVolume<=1?savedVolume:.7,
     games,code:invited,sound:storage.get('sound')!=='off',
     vibration:!!platform.vibrate&&storage.get('vibration')!=='off',
@@ -102,6 +104,7 @@ export function run(platform){
     ctx.save()
     ctx.lineJoin='round';ctx.lineCap='round'
     const palette=prepareLook(ui,s)
+    platform.sound?.music?.(s.sound&&s.music?palette.id:null)
     ctx.fillStyle=palette.paper;ctx.fillRect(0,0,W,H)
     ctx.fillStyle=palette.dots
     ctx.beginPath()
@@ -135,7 +138,7 @@ export function run(platform){
       const key=ui.clock.key+'@'+W+'x'+height
       const fresh=key!==ui.focusKey
       ui.focusKey=key
-      if(fresh&&s.room.gameId!=='spy'&&s.room.gameId!=='sync'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
+      if(fresh&&s.room.gameId!=='spy'&&s.room.gameId!=='sync'&&s.room.gameId!=='sketch'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
         scrollY=limit
         ctx.restore()
         return draw(null,true)
@@ -302,6 +305,7 @@ export function run(platform){
   }
   const a={
     open,close,refresh,toast,profile,shareData,send,
+    input:platform.input,
     openScreen:platform.openScreen,
     homeOffline:()=>platform.homeOffline?.(),
     continueGame(code){
@@ -336,6 +340,11 @@ export function run(platform){
       s.quiet=!s.quiet
       s.bubbles=[]
       storage.set('quiet',s.quiet?'on':'off')
+      refresh()
+    },
+    toggleMusic(){
+      s.music=!s.music
+      storage.set('music',s.music?'on':'off')
       refresh()
     },
     setVolume(level){
@@ -393,6 +402,10 @@ export function run(platform){
   function receive(rawData){
     lastReply=Date.now()
     const msg=JSON.parse(rawData)
+    if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&msg.type==='sketchInk'){
+      if(appendInk(s.room,msg))refresh()
+      return
+    }
     if(partyMessage(s,a,msg))return
     if(msg.type==='pong'){
       s.ping=Math.max(0,lastReply-msg.time)
@@ -601,6 +614,16 @@ export function run(platform){
       if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
         toast('房主发起了投票，点「下一局玩什么」')
       if(s.modal?.type==='next'&&prev?.next?.open&&!room.next?.open)close()
+      if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'&&g){
+        const answered=view=>view?.players.find(p=>p.id===s.session.id)?.solved
+        if(g.phase!==old?.phase||answered(g)&&!answered(old)){
+          if(note.startsWith('还没猜中')||note.startsWith('提交太快')){
+            note=''
+            clearTimeout(noteTimer)
+          }
+          if(old?.phase==='draw'&&g.phase!=='draw')platform.dismissInput?.()
+        }
+      }
       if(typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC){
         if(s.modal?.type==='syncSettings'&&(g||room.gameId!=='sync'||room.hostId!==s.session.id))close()
         if(room.gameId==='sync'&&g&&g.round!==old?.round)scrollY=0

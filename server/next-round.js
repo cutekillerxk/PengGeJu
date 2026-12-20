@@ -17,6 +17,7 @@ export function clearPoll(room) {
 function project(room, spec, willing) {
   const { id, min, max } = spec
   const allowed = room.players.filter(p => {
+    if (p.bot && id==='sketch' && !(room.gameId==='sketch' && room.sketchPractice)) return false
     if (p.bot && (!spec.practiceSize || id === 'spy' && !(room.gameId === 'spy' && room.spyPractice))) return false
     if (id !== 'poker') return true
     return !p.pokerOut && room.bankroll?.get(p.uid || p.id)?.balance !== 0

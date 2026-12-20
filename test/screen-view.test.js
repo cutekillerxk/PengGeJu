@@ -141,3 +141,35 @@ test('默契大考验只发送当前题和已揭晓的汇总，即便选择实�
   assert.deepEqual(read().result,{votes:g.players.length,counts:[g.players.length,0],leading:[0]})
   assert.ok(read().players.every(p=>!('answer' in p) && !('guess' in p)))
 })
+
+test('骰子开盅前大屏不见杯中点数，开盅后只关联大屏座号',()=>{
+  const {g,engine,read}=table('dice')
+  const hidden=()=>assert.ok(read().players.every(p=>!p.dice)&&!('mine' in read()))
+  hidden()
+  engine.act(g,g.turnId,{type:'bid',round:1,count:3,face:4},1)
+  hidden()
+  engine.act(g,g.turnId,{type:'challenge',round:1},2)
+  const revealed=read()
+  assert.deepEqual(revealed.players.map(p=>p.dice),g.players.map(p=>p.dice))
+  assert.ok(revealed.players.some(p=>p.id===revealed.result.challengerId))
+  engine.tick(g,g.deadline)
+  hidden()
+})
+
+test('大屏只在揭晓后展示本题答案，候选词、猜错的内容永远留在对应手机上',()=>{
+  const {g,engine,read}=table('sketch')
+  assert.ok(!read().choices&&!read().word)
+  g.choices[1]={word:secret,category:secret,aliases:[]}
+  engine.act(g,g.turnId,{type:'choose',round:1,index:0},1)
+  const word=g.word
+  assert.ok(!read().word&&!read().choices)
+  engine.act(g,g.turnId,{type:'ink',round:1,base:0,chunk:'~AAAA'},2)
+  const other=g.players.find(p=>p.id!==g.turnId)
+  assert.throws(()=>engine.act(g,other.id,{type:'guess',text:secret,round:1},3))
+  assert.equal(read().ink,'~AAAA')
+  assert.ok(!read().word)
+  engine.act(g,other.id,{type:'guess',text:word,round:1},1000)
+  assert.equal(read().word,word)
+  engine.tick(g,g.deadline)
+  assert.ok(!read().word&&!read().ink)
+})

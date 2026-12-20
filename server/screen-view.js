@@ -69,6 +69,26 @@ function table(room, id, profile) {
         winner: ended ? g.winner : null,
         players: roster(p => ({alive: p.alive, confirmed: p.confirmed, voted: p.targetId != null, votes: p.votes})),
       }
+    case 'sketch': {
+      const show = ended || g.phase==='result'
+      return {
+        ...base, round:g.round, total:g.total, ink:g.ink, rev:g.rev,
+        ...(g.phase==='choose'?{}:{category:g.category, length:g.length}),
+        ...(show?{word:g.word}:{}),
+        players:roster(p=>({solved:p.solved, score:p.score, hits:p.hits})),
+      }
+    }
+    case 'dice': {
+      const show = ended || g.phase==='show'
+      const {bid,result}=g
+      return {
+        ...base, round:g.round, total:g.total, wild:g.wild,
+        bid:bid?{id:id(bid.id),count:bid.count,face:bid.face}:null,
+        result:show&&result?{actual:result.actual,winnerId:id(result.winnerId),loserId:id(result.loserId),
+          challengerId:id(result.challengerId)}:null,
+        players:roster(p=>({points:p.points,...(show?{dice:[...p.dice]}:{})})),
+      }
+    }
     case 'sync': {
       const q = g.questions[g.round - 1]
       const r = (ended || g.phase === 'result') && g.result

@@ -1,3 +1,4 @@
+import {examples} from '../server/bots/sketch.js'
 import {$,start} from '../client/screen/board.js'
 
 // Entirely fictional and self-contained. This entry point does not import
@@ -21,6 +22,8 @@ const games={
   fuse:['拆弹搭档',8,'rescue',{direction:1,rescuerId:'1',deckCount:21,danger:3,remaining:1}],
   sync:['默契大考验',6,'predict',{round:3,total:5,turnId:null,question:'如果明天突然放假，大家最想去哪儿？',
     options:['山里露营','海边度假','窝在家里','夜市扫街'],result:null}],
+  dice:['吹牛骰子',4,'bid',{round:2,total:3,wild:true,bid:{id:'0',count:7,face:5}}],
+  sketch:['你画我猜',6,'draw',{round:2,total:6,length:2,category:'自然',ink:examples['雪人'].slice(0,3).join(''),rev:3}],
   recap:['精彩回顾',6]
 }
 const plan=['sync','spy','fuse','ddz','poker']
@@ -57,7 +60,7 @@ function show(){
   const players=roster.slice(0,n)
   const now=Date.now(),duration=24000
   const game=!state?null:{phase,turnId:'1',seq:1,deadline:now+duration,clockMs:duration,...state,
-    players:players.map((p,i)=>({...p,done:i!==1,count:[4,7,11,6,1,3][i%6],alive:i!==7,team:i%4+1,saves:0,
+    players:players.map((p,i)=>({...p,points:[1,0,0,-1][i],score:i<2?2:0,hits:0,done:i!==1,count:[4,7,11,6,1,3][i%6],alive:i!==7,team:i%4+1,saves:0,
       stack:[1320,860,540,2450,330,770][i],lastAction:['加注 240','','跟注','弃牌','弃牌','跟注'][i],folded:id==='poker'&&(i===3||i===4)}))}
   const active=plan.includes(id)?plan:['sync','spy','fuse','ddz',id]
   const round=game?active.indexOf(id)+1:active.length
@@ -80,6 +83,16 @@ function show(){
       next.multiplier=8
       next.players[1].count=3
       next.turnId='2'
+    }
+    if(id==='dice'){
+      Object.assign(next,{phase:'show',turnId:null,result:{winnerId:'0',loserId:'1',challengerId:'1',actual:8}})
+      next.players.forEach((p,i)=>Object.assign(p,{points:[2,-1,0,-1][i],
+        dice:[[2,5,5,4,6],[3,1,4,6,3],[5,2,1,5,3],[3,1,5,6,4]][i]}))
+    }
+    if(id==='sketch'){
+      next.ink=examples['雪人'].join('')
+      next.players[0].solved=true
+      next.players[0].score+=2
     }
     if(id==='spy')Object.assign(next,{phase:'vote',turnId:null})
     if(id==='uno')Object.assign(next,{drawCount:6,turnId:'2'})
