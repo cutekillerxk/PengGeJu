@@ -117,7 +117,7 @@ export function header(ui,s,a,h){
   const mine=room.players.find(p=>p.id===session.id)
   const dead=room.gameId==='spy' && g?.players.some(p=>p.id===session.id&&!p.alive)
   ui.allowReact=!g||g.phase==='ended'||(mine?.playing&&!dead)
-  icon('back',16,y,19)
+  for(const dy of [-6,0,6])line([6,y+dy,25,y+dy],ink,2.6)
   hit('房间菜单',0,0,39,h,()=>a.open('menu'))
   const game=s.games.find(v=>v.id===room.gameId)
   const title=!g?'等待开局':!mine?.playing?'观战中':game.title

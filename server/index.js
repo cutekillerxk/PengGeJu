@@ -24,7 +24,7 @@ const port = Number(process.env.PORT || (process.argv.includes('--release') ? 87
 const root = new URL(friends ? '../dist/friends/web/' : process.argv.includes('--release') ? '../dist/release/web/' :
   playtest && process.argv.includes('--check') ? '../.artifacts/check/web/' : '../web/', import.meta.url)
 const games = JSON.parse(readFileSync(new URL('games.json',root),'utf8'))
-const assets = new Map(['index.html','app.js','assets/click.wav',...['party',...games].map(id=>'assets/'+id+(friends?'.webp':'.png'))].map(name=>[
+const assets = new Map(['index.html','app.js','screen.html','screen.js','screen.css','assets/click.wav',...['party',...games].map(id=>'assets/'+id+(friends?'.webp':'.png'))].map(name=>[
   '/'+name, readFileSync(new URL(name,root))
 ]))
 const addresses = Object.entries(networkInterfaces()).filter(([name]) => !/virtual|vmware|vethernet|wsl|loopback/i.test(name))
@@ -46,7 +46,7 @@ const server = createServer((req,res) => {
   const content=assets.get(path==='/'?'/index.html':path)
   if (!content) { res.writeHead(404); res.end(); return }
   if (friends && path.startsWith('/assets/')) res.setHeader('Cache-Control','private, max-age=86400')
-  res.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript; charset=utf-8' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.wav') ? 'audio/wav' : 'text/html; charset=utf-8')
+  res.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.js') ? 'text/javascript; charset=utf-8' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.wav') ? 'audio/wav' : 'text/html; charset=utf-8')
   res.end(content)
 })
 if (games.includes('ddz')) {

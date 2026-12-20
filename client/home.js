@@ -185,6 +185,14 @@ export function home(ui,state,actions) {
   const head=end+(mobile&&ui.height<646?35:mobile?43:61)
   icon('game',mobile?16:21,head,mobile?31:40,'#b49aff')
   text('游戏大厅',mobile?39:51,head,mobile?22:28,ink,900,'left',null,.8)
+  if(!mobile&&actions.openScreen){
+    const x=w-(games.length>1?269:125)
+    box(x,head-17,125,34,17,ui.hot==='聚会大屏'?yellow:'#baf2dd',ink,1.8,2)
+    box(x+14,head-8,20,14,3,white,ink,1.7)
+    ui.line([x+19,head+9,x+29,head+9],ink,2)
+    text('聚会大屏',x+46,head,15,ink,800)
+    hit('聚会大屏',x,head-22,125,44,actions.openScreen)
+  }
   if(games.length>1){
     const bw=mobile?110:130
     box(w-bw,head-17,bw,34,17,ui.hot==='随机选一个'?yellow:white,ink,1.8,2)

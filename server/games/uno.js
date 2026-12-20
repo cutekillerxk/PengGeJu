@@ -59,6 +59,14 @@ function take(s, player, count) {
   return count
 }
 
+// A pending +N can be challenged, stacked or cut short by an empty deck.
+// Keep only the actual payment for this action, outside the network view.
+function payPenalty(s, player, amount) {
+  const count = take(s, player, amount)
+  s.lastPenaltyDraw = { seq: s.seq + 1, id: player.id, count }
+  return count
+}
+
 function legal(s, card) {
   return card.color === 'black' || card.color === s.color || card.value === s.top.value
 }
@@ -181,7 +189,7 @@ function challengeable(s) {
 }
 
 function accept(s, player, now) {
-  const count = take(s, player, s.penalty.count)
+  const count = payPenalty(s, player, s.penalty.count)
   s.penalty = null
   s.message = player.name + ' 摸 ' + count + ' 张并跳过'
   beginTurn(s, next(s, player), now)
@@ -191,7 +199,7 @@ function challengeDraw4(s, player, now) {
   if (!challengeable(s)) throw new Error('本次罚摸不能质疑')
   const success = s.penalty.hadColor
   const recipient = success ? s.players.find(p => p.id === s.penalty.sourceId) : player
-  const count = take(s, recipient, success ? 4 : 6)
+  const count = payPenalty(s, recipient, success ? 4 : 6)
   s.penalty = null
   s.message = (success ? '质疑成功，' : '质疑失败，') + recipient.name + ' 摸 ' + count + ' 张'
   beginTurn(s, success ? player : next(s, player), now)
@@ -250,7 +258,7 @@ function play(s, player, action, now) {
     s.message = player.name + ' 出完了手牌'
     if (s.penalty) {
       const target = next(s, player)
-      const count = take(s, target, s.penalty.count)
+      const count = payPenalty(s, target, s.penalty.count)
       s.message += '，' + target.name + ' 摸 ' + count + ' 张'
     }
     finish(s, 'empty', player)
@@ -349,7 +357,7 @@ function finishTimed(s) {
     // If a catch window is open, turnId still points to the offender, not the
     // recipient. Resolve the penalty against the actual next seat.
     const target = next(s, s.players.find(p => p.id === s.penalty.sourceId))
-    const count = take(s, target, s.penalty.count)
+    const count = payPenalty(s, target, s.penalty.count)
     s.message = '时间到，' + target.name + ' 摸 ' + count + ' 张后结算'
   }
   finish(s, 'time')

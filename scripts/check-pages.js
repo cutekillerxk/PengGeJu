@@ -105,6 +105,18 @@ async function exercise(browser, device, width, height) {
     await page.goto(base, { waitUntil: 'networkidle' })
     await inspect(page, device + ' 首页')
     await screenshot('lobby', true)
+    await press(page.getByRole('link',{name:'大屏演示'}))
+    await page.waitForURL(base+'screen/')
+    const scenes=page.getByRole('combobox')
+    for(const scene of [...games.map(([id])=>id),'recap']){
+      await scenes.selectOption(scene)
+      await page.locator(scene==='recap'?'.story':'.subject').waitFor()
+      await inspect(page,device+' 大屏 '+scene)
+      await page.waitForTimeout(570)
+      await screenshot('screen-'+scene)
+    }
+    await press(page.getByRole('link',{name:'返回'}))
+    await page.waitForURL(base)
     const random = await page.getByRole('link', { name: /随机开一局/ }).evaluate(a => a.href)
     assert.ok(games.some(([id]) => random === base + 'play/?game=' + id), '随机入口没有指向本地游戏')
     await press(button('送花'))

@@ -63,6 +63,8 @@ const controller=run({
     input.focus()
     input.select()
   },
+  screenURL:standalone?null:()=>new URL('screen.html',getLink('')).href,
+  openScreen:standalone?null:()=>window.open('/screen.html','_blank','noopener'),
   getLink,qr(code){
     const qr=qrcode(0,'M')
     qr.addData(getLink(code));qr.make()

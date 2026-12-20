@@ -1,6 +1,6 @@
 # 碰个局
 
-[进入单机游戏厅](https://cutekillerxk.github.io/PengGeJu/) · [自动测试和发布](https://github.com/cutekillerxk/PengGeJu/actions/workflows/pages.yml)
+[进入单机游戏厅](https://cutekillerxk.github.io/PengGeJu/) · [聚会大屏演示](https://cutekillerxk.github.io/PengGeJu/screen/) · [自动测试和发布](https://github.com/cutekillerxk/PengGeJu/actions/workflows/pages.yml)
 
 朋友围坐一桌，手机负责发牌、计时、投票和记分。一人建房，其他人扫码或输入房号，在同一桌里切换玩法。单机游戏厅免登录，点一张封面即可与机器人开局。
 
@@ -14,6 +14,29 @@
 | 斗地主 | 3 | 3 人，递增叫分、结算明牌 |
 | 德州扑克 | 2–9 | 6 人，连续牌局、可调盲注 |
 | 拆弹搭档 | 4–10，偶数 | 2 对 2，共享队友情报 |
+
+## v0.19.0 聚会大屏与精彩回顾
+
+[![大屏上的德州扑克示例](docs/screen-poker.png)](https://cutekillerxk.github.io/PengGeJu/screen/)
+
+**现场配对**
+
+1. 房主用手机建房，点「聚会大屏 → 生成配对码」。牌局中可从左上角房间菜单进入。
+2. 用电视、投影电脑的浏览器打开同一联机站点的 `/screen.html`，也可以从手机上复制大屏网址。输入手机显示的 6 位配对码。聚会大屏不占座、不注册玩家账号。
+3. 投票、换游戏、发牌后，大屏会自动切换。房主在候场或结算时可点「播放精彩回顾」，下一局开场自动回到牌桌。
+
+每个房间可绑定一台大屏。配对码 5 分钟有效，用过即失效。断网后同一标签页可在 5 分钟内重连。离开前可在手机断开或在电视上退出，转让房主后需重新配对。
+
+大屏只接收公开信息，例如当前轮次、倒计时、筹码、主动亮出的牌、已打出的牌、发言顺序和答题进度。卧底局个人战绩不计入大屏榜单，手机版保留完整战报。自编的问答题、选项、昵称和头像会公开展示。GitHub Pages 的[大屏演示](https://cutekillerxk.github.io/PengGeJu/screen/)使用虚构数据，不能与联机房间配对。
+
+**回顾与留念**
+
+打开「房间菜单 → 聚会战报 → 精彩回顾」，可以逐幕翻看、回看对应对局、挑选海报画面或复制文字战报。从最近 30 局精选最多 6 幕，每局最多保留 3 幕。只统计已结算的对局，旧版本的记录仍能查看原战报。回顾使用公开事件与结算数据，不录屏、不录音。海报会带上玩家昵称和头像，分享前请先预览。
+
+<p>
+  <img src="docs/screen-recap.png" width="73%" alt="大屏轮播回顾与战绩榜">
+  <img src="docs/party-moments.png" width="21%" alt="手机上挑选名场面与保存战报">
+</p>
 
 ## v0.18.0 聚会新玩法
 
@@ -76,6 +99,7 @@ npm run test:pages
 | 命令 | 内容 |
 | --- | --- |
 | `npm test` | 规则、机器人、房间权限、会话恢复、数据隔离、单机适配 |
+| `npm run test:screen` | 两台手机与独立大屏，覆盖配对、重连、换桌、回顾和撤销 |
 | `npm run test:playtests` | Chrome 多端交互回归，使用临时服务和独立数据库 |
 | `npm run test:next` | 三端投票、观战预测、换桌和排队 |
 | `npm run test:growth` | 账号成长、装扮、解锁和历史聚会 |

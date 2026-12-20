@@ -2,6 +2,7 @@ import { games } from './game-registry.js'
 import { randomBytes } from 'node:crypto'
 import { START as pokerStart } from './games/poker.js'
 import { settlementQueue } from './settlements.js'
+import { selectMoments, matchMoments, featuredMoments } from './moments.js'
 
 const RECENT = 30
 const EVENTS = 24
@@ -56,27 +57,40 @@ function ddzEvents(hand, g, now) {
 
 function unoEvents(hand, g, now) {
   const event = g.lastEvent
-  if (!event) return
-  const seat = hand.seats.get(event.id)
-  if (event.type === 'challenge') {
-    const ok = event.text.startsWith('质疑成功')
+  const paid = g.lastPenaltyDraw?.seq === g.seq ? g.lastPenaltyDraw : null
+  const seat = event && hand.seats.get(event.id)
+  if (event?.type === 'challenge') {
+    const ok = paid ? paid.id !== event.id : event.text.startsWith('质疑成功')
     if (ok) seat.honors.add('质疑成功')
     add(hand, now, seat.name + (ok ? ' 质疑成功' : ' 质疑失败'))
-  } else if (event.type === 'catch') {
+  } else if (event?.type === 'catch') {
     seat.honors.add('抓漏高手')
     add(hand, now, seat.name + ' 抓到漏报 UNO')
-  } else if (event.type === 'play') {
+  } else if (event?.type === 'play') {
     const special = { draw4: '+4', draw2: '+2', fan: '清色牌', reverse: '反转牌', skip: '跳过牌' }
     const face = special[g.top.value]
     if (face) {
-      const stack = g.penalty?.stacked ? '，累计罚摸 ' + g.penalty.count + ' 张' : ''
+      const stack = g.penalty?.stacked ? '，累计待摸 ' + g.penalty.count + ' 张' : ''
       add(hand, now, seat.name + ' 打出 ' + face + stack)
     } else if (g.mode === 'party' && g.endReason !== 'empty') {
       if (g.top.value === '7') add(hand, now, seat.name + ' 交换手牌')
       if (g.top.value === '0') add(hand, now, '全桌传递手牌')
     }
     if (event.text === '报了 UNO') add(hand, now, seat.name + ' 报了 UNO')
-  } else if (event.type === 'uno') add(hand, now, seat.name + ' 补报 UNO')
+  } else if (event?.type === 'uno') add(hand, now, seat.name + ' 补报 UNO')
+  if (paid?.count) {
+    add(hand, now, hand.seats.get(paid.id).name + ' 罚摸了 ' + paid.count + ' 张')
+    if (paid.count > (hand.largestDraw?.count ?? 0)) hand.largestDraw = { id: paid.id, count: paid.count }
+  }
+}
+
+function syncEvents(hand, g, now) {
+  if (!g.result || hand.tallied === g.round) return
+  hand.tallied = g.round
+  if (g.result.votes === g.players.length && g.result.counts.includes(g.players.length)) {
+    hand.unanimous = (hand.unanimous ?? 0) + 1
+    add(hand, now, '第 ' + g.round + ' 题，全桌选到了一起')
+  }
 }
 
 function pokerEvents(hand, g, now) {
@@ -132,6 +146,7 @@ function credit(data, hand, seat, g, change) {
   stat.won++
   row.won++
   row.streak++
+  seat.streak = row.streak
   row.bestStreak = Math.max(row.streak, row.bestStreak)
   if (gameId === 'spy') row.honors.add(g.winner === 'spy' ? '潜伏高手' : '平民之光')
   if (gameId === 'ddz' && g.spring) row.honors.add(g.spring + '赢家')
@@ -182,7 +197,8 @@ function summarize(data, hand, g, results, now) {
     for (const w of g.winners) add(hand, now, hand.seats.get(w.id).name + ' 以' + w.handName + ' 分得 ' + w.amount + ' 分')
   }
   add(hand, now, summary.title)
-  data.recent.unshift({ summary, players, events: hand.events })
+  const moments = selectMoments(hand, g, players)
+  data.recent.unshift({ summary, players, events: hand.events, moments })
   if (data.recent.length > RECENT) data.recent.pop()
   return results.map(({uid,change})=>({ uid, change, feats:feats.get(uid) }))
 }
@@ -207,13 +223,14 @@ function view(room) {
   // Scores have different units across games. Rank by wins, then win rate.
   players.sort((a, b) => b.won - a.won || b.won / b.played - a.won / a.played || b.bestStreak - a.bestStreak)
   const recent = data.recent.map(({ summary }) => ({ ...summary, winners: [...summary.winners] }))
-  return { total: data.total, practice: data.practice, players, mvpId: players[0]?.won ? players[0].id : null, recent }
+  return { total: data.total, practice: data.practice, players, mvpId: players[0]?.won ? players[0].id : null,
+    recent, moments: featuredMoments(data.recent) }
 }
 
 function detail(room, matchId) {
   const item = room.partyData?.recent.find(r => r.summary.matchId === matchId)
   if (!item) return null
-  return structuredClone({ ...item.summary, players: item.players, events: item.events })
+  return structuredClone({ ...item.summary, players: item.players, events: item.events, moments: matchMoments(item) })
 }
 
 export function createPartyService({ accounts, clock = Date.now } = {}) {
@@ -244,7 +261,8 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
       data.current = null
       return
     }
-    if (hand.gameId === 'spy') spyEvents(hand, g, now)
+    if (hand.gameId === 'sync') syncEvents(hand, g, now)
+    else if (hand.gameId === 'spy') spyEvents(hand, g, now)
     else if (hand.gameId === 'poker') {
       const key = [g.phase, g.turnId, g.pot, g.lastEvent?.id].join('/')
       if (key !== hand.lastKey) pokerEvents(hand, g, now)
@@ -255,8 +273,8 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
         if(e&&(e.alarm||['rescue','decline','double','gift','reverse'].includes(e.type)))add(hand,now,e.text)
         if(e?.type==='rescue')hand.seats.get(e.id).honors.add('救援之星')
       }else if (hand.gameId === 'ddz') ddzEvents(hand, g, now)
-      // Closing the UNO window by timeout advances seq but retains the prior event.
-      else if (hand.phase !== 'uno' || ['uno', 'catch'].includes(g.lastEvent?.type)) unoEvents(hand, g, now)
+      // A timeout can settle a penalty without a player action.
+      else if (hand.gameId === 'uno') unoEvents(hand, g, now)
       hand.seq = g.seq
     }
     hand.phase = g.phase

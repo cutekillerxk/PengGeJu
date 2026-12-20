@@ -8,7 +8,7 @@ requireIsolatedTest()
 // Only the player-side browser tests. Never forward arbitrary commands,
 // addresses, user credentials or the management tool's --cloud option.
 const scripts = {
-  next: 'next-playtest.js', growth: 'growth-playtest.js', sync: 'sync-playtest.js',
+  screen: 'screen-playtest.js', next: 'next-playtest.js', growth: 'growth-playtest.js', sync: 'sync-playtest.js',
   gifts: 'gift-playtest.js',
   'spy-bots': 'spy-practice-playtest.js', bots: 'bot-playtest.js', uno: 'uno-playtest.js',
   'ddz-bots': 'ddz-bot-playtest.js', ddz: 'ddz-playtest.js', fuse: 'fuse-playtest.js',

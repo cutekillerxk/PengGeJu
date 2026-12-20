@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { createRoomSessions, RESUME_GRACE, BOT_PREFIX, isOnline } from './room-sessions.js'
+import { createScreens, SCREEN_PROTOCOL } from './screens.js'
 import { WebSocket, WebSocketServer } from 'ws'
 import { send, requireValid, RequestError } from './room-protocol.js'
 import * as spy from './games/spy.js'
@@ -78,21 +79,6 @@ function setBots(room, count) {
   }
 }
 
-function broadcast(room, now) {
-  const { gameId, players, game } = room
-  // A voluntary exit removes the seat immediately. A disconnected phone
-  // retains its seat, clock and right to reconnect. All-ins reach showdown.
-  if(gameId==='poker' && game && !room.restoreAt){
-    while(game.turnId && game.phase!=='ended' && !players.some(p=>p.id===game.turnId)){
-      if(!advance(room,now))applyAction(room,game.turnId,{type:'fold'},now)
-    }
-  }
-  if (game) room.party.observe(room,now)
-  settle(room, now)
-  room.store?.mark(room)
-  sendViews(room, now)
-}
-
 function sendViews(room, now, only) {
   const { code, hostId, gameId, players, game, seats, settingsVersion } = room
   const {seated,queue} = plan(room)
@@ -140,9 +126,10 @@ function sendViews(room, now, only) {
         fullhouse: gameId==='poker' && hasFullhouse() },
     })
   }
+  return next
 }
 
-function onHostChange(room) {
+function resetHostSettings(room) {
   if (room.syncSettings) {
     delete room.syncSettings
     if (room.gameId === 'sync') {
@@ -249,13 +236,36 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
   const library = providedLibrary || (enabled.has('spy') ? openSpyLibrary(':memory:') : null)
   const rooms = new Map()
   const party = createPartyService({accounts,clock})
-  const sessions = createRoomSessions({ rooms, accounts, createRoom, joinRoom, onHostChange, planBots })
+  const screens = createScreens(rooms, clock)
+  const sessions = createRoomSessions({ rooms, accounts, createRoom, joinRoom, planBots,
+    onHostChange(room) {
+      screens.drop(room)
+      resetHostSettings(room)
+    },
+  })
   const runtime = viewer && createRuntime({clock,backupFile})
   const meter = {modelPlays:0,rulePlays:0,finishPlays:0,aiFallbacks:0,startedAt:clock()}
   const ws = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 16384,
     verifyClient:viewer ? viewer.gate(verifyClient) : verifyClient })
 
+  function broadcast(room, now) {
+    const { gameId, players, game } = room
+    // A voluntary exit removes the seat immediately. A disconnected phone
+    // retains its seat, clock and right to reconnect. All-ins reach showdown.
+    if(gameId==='poker' && game && !room.restoreAt){
+      while(game.turnId && game.phase!=='ended' && !players.some(p=>p.id===game.turnId)){
+        if(!advance(room,now))applyAction(room,game.turnId,{type:'fold'},now)
+      }
+    }
+    if (game) room.party.observe(room,now)
+    settle(room, now)
+    room.store?.mark(room)
+    const next = sendViews(room, now)
+    screens.publish(room, now, next)
+  }
+
   function drop(room) {
+    screens.drop(room)
     if (settlementRetry.has(room)) return
     rooms.delete(room.code)
     store?.remove(room.code)
@@ -340,7 +350,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     const spyPractice = gameId === 'spy' && request.practice === true
     requireValid(!spyPractice || allowSpyPractice, '当前版本仅限真人参与，未开放卧底陪练')
     let newCode
-    do { newCode = String(randomInt(100000, 1000000)) } while (rooms.has(newCode))
+    do { newCode = String(randomInt(100000, 1000000)) } while (rooms.has(newCode) || screens.reserved(newCode))
     const room = {
       code: newCode, gameId, hostId: player.id, players: [player], seats: new Set(),
       nextIds: [...enabled],
@@ -391,6 +401,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     }
     requireValid(session, '请先加入房间')
     const { room, player } = session
+    if (type === 'screen') return screens.control(room, player, request.action, now)
     requireValid(room.restoreAt==null || ['party','recap','leave'].includes(type),'正在等待原玩家恢复对局')
     requireValid(!settlementRetry.has(room) || ['party','recap','leave'].includes(type),'请等待本局保存完成')
     if (type==='party') return send(client,{type,code:room.code,report:party.view(room)})
@@ -595,7 +606,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
   }
 
   ws.on('connection', (client, req) => {
-    if (viewer?.owns(req)) {
+    if (client.protocol !== SCREEN_PROTOCOL && viewer?.owns(req)) {
       viewer.serve(client,accounts, {...meter,douzero:hasDouzero(),runtime:runtime.snapshot({
         sockets:ws.clients, rooms, settlementRetry, pendingResults:party.pending(), aiFallbacks:meter.aiFallbacks,
       })},req)
@@ -605,6 +616,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     client.alive = true
     client.on('pong', () => { client.alive = true })
     client.on('error', () => client.terminate())
+    if (client.protocol === SCREEN_PROTOCOL) return screens.serve(client, req)
     client.on('close', () => {
       const now = clock()
       const room = sessions.disconnect(client, now)
@@ -649,6 +661,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     runtime?.sample()
     const now = clock()
     party.tick(now)
+    screens.tick(now)
     const saveAll=store && now-checkpoint>=30_000
     if (saveAll) checkpoint=now
     for (const room of rooms.values()) {

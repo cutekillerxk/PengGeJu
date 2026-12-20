@@ -3,7 +3,7 @@ import { launchPlaytest, openLobby } from './open-lobby.js'
 import assert from 'node:assert/strict'
 
 const { url: base, browser, close } = await launchPlaytest()
-const pages=[],states=[],errors=[]
+const pages=[],states=[],reports=[],errors=[]
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 const label=(i,name)=>pages[i].getByRole('button',{name,exact:true}).last()
 const click=async(i,name)=>{
@@ -29,9 +29,14 @@ async function add(name){
   p.on('websocket',ws=>ws.on('framereceived',({payload})=>{
     const m=JSON.parse(payload)
     if(m.type==='state')states[i]=m.room
+    if(m.type==='party')reports[i]=m.report
     if(m.type==='error')errors.push(m.message)
   }))
-  await p.addInitScript(({name,avatar})=>localStorage.setItem('profile',JSON.stringify({name,avatar})),{name,avatar:i})
+  await p.addInitScript(({name,avatar})=>{
+    localStorage.setItem('profile',JSON.stringify({name,avatar}))
+    // Keep the test off the system clipboard.
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})
+  },{name,avatar:i})
   await openLobby(p,base+(i?'/?room='+states[0].code:''))
   if(i)await click(i,'进入房间')
 }
@@ -59,9 +64,23 @@ try{
   await click(1,'弃牌')
   await click(0,'聚会战报')
   await shot(0,'report')
+  await click(0,'查看精彩回顾')
+  const [first,second]=reports[0].moments
+  assert.ok(first&&second&&first.matchId!==second.matchId)
+  await shot(0,'moments')
+  await click(0,'下一幕')
+  await click(0,'回看第 '+second.number+' 局')
+  await shot(0,'moment-detail')
+  await click(0,'用第 1 个名场面做海报')
+  await click(0,'复制战报')
+  const copied=await pages[0].evaluate(()=>window.copied)
+  assert.ok(copied.includes(second.text)&&!copied.includes(first.text))
+  assert.ok(copied.includes('MVP')&&!copied.includes(second.matchId)&&!copied.includes(states[0].code))
   const download=pages[0].waitForEvent('download',{timeout:4000})
   await click(0,'保存战报')
   await (await download).saveAs('.artifacts/party-card.png')
+  await click(0,'上一幕')
+  await click(0,'榜单与荣誉')
   await click(0,'查看 可乐 的荣誉')
   await shot(0,'honors')
   await click(0,'返回战报')
@@ -70,6 +89,10 @@ try{
   await shot(0,'recap')
   await click(0,'返回战报')
   await click(0,'关闭')
+  await click(1,'聚会战报')
+  await click(1,'精彩回顾')
+  await shot(1,'moments-compact')
+  await click(1,'关闭')
   await click(0,'回到房间')
   await click(0,'上桌与观战')
   await click(0,'邀请上桌')
@@ -87,7 +110,7 @@ try{
   assert.equal(states[0].game.players.length,3)
   assert.equal(states[0].partyCount,2)
   assert.deepEqual(errors,[])
-  console.log('通过三端真人观战、重赛、邀请、切换、战报、荣誉、回顾与 PNG 下载')
+  console.log('通过三端观战、重赛、邀请、切换、荣誉、名场面切换、回看、复制与战报 PNG 下载')
 }catch(e){
   console.error(errors)
   for(let i=0;i<pages.length;i++)await shot(i,'failure'+i)

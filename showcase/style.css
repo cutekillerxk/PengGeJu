@@ -10,7 +10,11 @@ header{height:90px;gap:13px}
 .logo{font-size:28px;font-weight:950;gap:9px;letter-spacing:-1px}
 .logo svg{width:45px}
 .version{font-size:13px;font-weight:800;background:white;border:1.5px solid;border-radius:30px;padding:3px 9px}
-.repo{margin-left:auto;font-size:15px;font-weight:800}
+.demo{margin-left:auto;font-size:14px;font-weight:800;border-radius:100px;padding:7px 14px;background:#aff0d9;border:2px solid;box-shadow:1px 2px}
+.demo:hover{background:var(--gold)}
+.repo{font-size:15px;font-weight:800}
+@media(max-width:550px){.demo{font-size:12px;padding:6px 9px}}
+@media(max-width:407px){.version{display:none}}
 .repo span{font-size:19px}
 .hero{position:relative;overflow:hidden;border:3px solid var(--ink);box-shadow:4px 5px var(--ink);border-radius:30px;background:var(--gold);min-height:clamp(340px,32vw,400px);display:flex;flex-direction:column;justify-content:center;gap:28px;padding:35px 4%}
 .poster,.fx{position:absolute;pointer-events:none;inset:0}

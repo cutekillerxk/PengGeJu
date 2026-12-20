@@ -111,7 +111,7 @@ export function run(platform){
       ui.logo(W/2,top+height/2-30,54)
       ui.text('正在准备牌桌…',W/2,top+height/2+28,19,ink,900,'center')
       content=height
-    }else if(s.modal?.type==='invite')content=height+limit
+    }else if(['invite','screen'].includes(s.modal?.type))content=height+limit
     else ui.within(Math.round((W-ui.width)/2),top-scrollY,()=>{
       content=(s.room?table:home)(ui,s,a)
     })
@@ -217,9 +217,10 @@ export function run(platform){
   function open(type,arg,prev){
     if(gesture)cancel()
     clearMotion(ui);clearHighlight(ui);clearStage(ui)
-    if(type==='invite'){coverPrivate();s.notice=null;note='';clearTimeout(noteTimer)}
+    if(type==='invite'||type==='screen'){coverPrivate();s.notice=null;note='';clearTimeout(noteTimer)}
     if(type==='next'){note='';clearTimeout(noteTimer)}
     s.modal={type,arg,prev}
+    if(type==='screen')send({type:'screen',action:'status'})
     if(type==='party')send({type:'party'})
     if(ENABLE_SPY&&type==='spyLibrary'&&!arg?.saved&&!arg?.removed&&!arg?.edit){
       s.library=null
@@ -233,7 +234,7 @@ export function run(platform){
   function close(){
     if(s.modal?.type==='leave')nextCode=''
     // The host may already have dealt while this phone was disconnected.
-    if(s.modal?.type==='invite'&&(!s.online||awaiting))coverOnRestore=true
+    if(['invite','screen'].includes(s.modal?.type)&&(!s.online||awaiting))coverOnRestore=true
     s.modal=s.modal?.prev||null
     s.modalScroll=0
     refresh()
@@ -254,7 +255,7 @@ export function run(platform){
   function reset(){
     clearMotion(ui);clearHighlight(ui);clearStage(ui)
     alerts.key=null;timeoutNote=null
-    s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];s.library=null
+    s.display=null;s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];s.library=null
     s.returning=''
     session.set('seat','')
     awaiting=false;coverOnRestore=false;scrollY=0
@@ -284,6 +285,7 @@ export function run(platform){
   }
   const a={
     open,close,refresh,toast,profile,shareData,send,
+    openScreen:platform.openScreen,
     homeOffline:()=>platform.homeOffline?.(),
     continueGame(code){
       if(s.returning||s.room||s.session||s.modal||s.tour||awaiting)return
@@ -369,6 +371,11 @@ export function run(platform){
     if(msg.type==='pong'){
       s.ping=Math.max(0,lastReply-msg.time)
       s.skew=msg.now+s.ping/2-lastReply
+    }else if(msg.type==='screenStatus'){
+      if(s.room&&s.room.hostId===s.session?.id){
+        if(msg.status==='live'&&s.display?.status==='pairing')toast('聚会大屏已连接')
+        s.display=msg
+      }
     }else if(msg.type==='account'){
       s.account=msg.account
       s.resumeRooms=availableRooms(msg.resumeRooms,games,lastReply+s.skew)
@@ -544,9 +551,13 @@ export function run(platform){
           ?lastReply+780:0
         s.local.peek=false
         scrollY=0
-        if(s.modal?.type!=='invite'&&!(sameTable&&prev.game&&g&&g.phase!=='ended'&&['rules','scores','party','seating','menu','leave','end'].includes(s.modal?.type)))s.modal=null
+        if(!['invite','screen'].includes(s.modal?.type)&&!(sameTable&&prev.game&&g&&g.phase!=='ended'&&['rules','scores','party','seating','menu','leave','end'].includes(s.modal?.type)))s.modal=null
       }
       if(!s.room||prev?.game?.phase!==g?.phase)ui.hot=''
+      if(room.hostId!==s.session.id){
+        s.display=null
+        if(s.modal?.type==='screen')close()
+      }else if(resuming&&s.modal?.type==='screen')raw({type:'screen',action:'status'})
       s.room=room
       if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
         toast('房主发起了投票，点「下一局玩什么」')
@@ -555,7 +566,7 @@ export function run(platform){
         if(s.modal?.type==='syncSettings'&&(g||room.gameId!=='sync'||room.hostId!==s.session.id))close()
         if(room.gameId==='sync'&&g&&g.round!==old?.round)scrollY=0
       }
-      if(hidden||s.modal?.type==='invite'||coverOnRestore)coverPrivate()
+      if(hidden||['invite','screen'].includes(s.modal?.type)||coverOnRestore)coverPrivate()
       coverOnRestore=false
     }else if(msg.type==='left'){
       reset()
@@ -598,6 +609,7 @@ export function run(platform){
       },
       message:receive,
       close(){
+        s.display=null
         connecting=false;s.online=false;s.ping=null;awaiting=false
         clearHighlight(ui);clearStage(ui);s.bubbles=[]
         s.returning='';s.resumeRooms=[]
@@ -636,7 +648,7 @@ export function run(platform){
     ui.drags=[]
     platform.actions?.([],'')
     // Cover private cards before the client takes a background preview.
-    if(s.room?.game||s.modal?.type==='account'||s.modal?.type==='spyLibrary'){
+    if(s.room?.game||['account','spyLibrary','screen'].includes(s.modal?.type)){
       ctx.fillStyle='#fffaf0'
       ctx.fillRect(0,0,metrics.width,metrics.height)
       ui.logo(metrics.width/2,metrics.height/2-28,58)
@@ -672,7 +684,7 @@ export function run(platform){
   let tick,lobbyTick=0
   setInterval(()=>{
     if(hidden)return
-    if(!s.room&&!s.session&&s.resumeRooms.length&&Date.now()>=lobbyTick){
+    if((s.modal?.type==='screen'||!s.room&&!s.session&&s.resumeRooms.length)&&Date.now()>=lobbyTick){
       lobbyTick=Date.now()+1000
       refresh()
     }

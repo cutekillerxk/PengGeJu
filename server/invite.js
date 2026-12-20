@@ -45,7 +45,8 @@ export function makeInvite({ code, key, origin }, template, now = Date.now) {
     res.writeHead(303, { Location: room ? '/?room=' + room : '/' }).end()
   }
   return {
-    verifyClient: ({ req }) => req.headers.origin === origin && valid(req),
+    verifyClient: ({ req }) => req.headers.origin === origin &&
+      (req.headers['sec-websocket-protocol'] === 'pgj-screen-v1' || valid(req)),
     handle(req, res, path) {
       res.setHeader('Cache-Control', 'private, no-store')
       if (path === '/enter' && req.method === 'POST') {
@@ -56,7 +57,7 @@ export function makeInvite({ code, key, origin }, template, now = Date.now) {
         res.writeHead(405).end()
         return true
       }
-      if (path === '/health' || valid(req)) return false
+      if (['/health','/screen.html','/screen.css','/screen.js'].includes(path) || valid(req)) return false
       if (path === '/' || path === '/index.html') {
         page(res, new URLSearchParams(req.url.split('?')[1]).get('room'))
       } else res.writeHead(403).end()

@@ -14,7 +14,9 @@ import {partyModal} from './party.js'
 import {miniClock} from './turn-clock.js'
 import {pokerPanel,fusePanel} from './extras.js'
 
-const onlineOnly=new Set(['next','predict','growth','create','join','invite','switch','seating','manage','kick','chips','teamSignal',
+import {screenPanel} from './display-panel.js'
+
+const onlineOnly=new Set(['screen','next','predict','growth','create','join','invite','switch','seating','manage','kick','chips','teamSignal',
   'profile','stats','account','issueKey','showKey','recover','newAccount'])
 
 function wrap(ui,copy,max,size){
@@ -42,7 +44,8 @@ export function dialogs(ui,s,a,platform,W,H){
   const player=room?.players.find(p=>p.id===m.arg)
   const info=gameById[m.arg]
   const currentGame=gameById[room?.gameId]
-  const panel=m.type==='predict'&&room?predictionPanel(ui,s,a,w):
+  const panel=m.type==='screen'&&room&&host?screenPanel(ui,s,a,w,platform):
+    m.type==='predict'&&room?predictionPanel(ui,s,a,w):
     m.type==='next'&&room?nextPanel(ui,s,a,w):
     typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room?.gameId==='sync'&&m.type==='syncSettings'&&host?syncPanel(ui,s,a,inner,platform):
     ENABLE_POKER&&room?.gameId==='poker'&&['chips','showCard','blinds'].includes(m.type)?pokerPanel(ui,s,a,w):
@@ -52,7 +55,7 @@ export function dialogs(ui,s,a,platform,W,H){
     ENABLE_POKER&&m.type==='rules'&&info?.id==='poker'?pokerHelp(ui,s,a,w,info,wrap):
     ENABLE_UNO&&room?.gameId==='uno'&&['rules','settings'].includes(m.type)
       ?unoPanel(ui,s,a,w,wrap):accountPanel(ui,s,a,w)||identityPanel(ui,s,a,w,platform)||socialPanel(ui,s,a,w)
-  if(['bots','next','predict','syncSettings','growth'].includes(m.type)&&!panel)return a.close()
+  if(['screen','bots','next','predict','syncSettings','growth'].includes(m.type)&&!panel)return a.close()
   if(player?.bot&&!currentGame?.practiceSize&&['manage','kick'].includes(m.type))return a.close()
   let h,title
   const choose=m.type==='switch'
@@ -89,7 +92,7 @@ export function dialogs(ui,s,a,platform,W,H){
   const y=Math.max(9,(H-h)/2)
   s.modalLimit=Math.max(0,h+18-H)
   s.modalScroll=Math.min(s.modalScroll,s.modalLimit)
-  box(0,0,W,H,0,m.type==='invite'?'#ede7ff':'rgba(13,16,41,.52)',null)
+  box(0,0,W,H,0,['invite','screen'].includes(m.type)?'#ede7ff':'rgba(13,16,41,.52)',null)
   ui.targets=[]
   hit('关闭弹窗',0,0,W,H,a.close)
   within((W-w)/2,y-s.modalScroll,()=>{
@@ -216,7 +219,10 @@ export function dialogs(ui,s,a,platform,W,H){
         button(label,20+(half+10)*index,top,half,46,action,fill,{size:w<320?13:15,...opts})
       if(offline)wide('本次战报',67,()=>a.open('party'),'#baf2dd')
       else{
-        wide('邀请好友',67,()=>a.open('invite'),yellow,{icon:'share'})
+        if(host){
+          duo(0,'邀请好友',67,()=>a.open('invite'),yellow,{icon:'share'})
+          duo(1,'聚会大屏',67,()=>a.open('screen'),s.display?.status==='live'?'#a7eed6':'#d7eeff')
+        }else wide('邀请好友',67,()=>a.open('invite'),yellow,{icon:'share'})
         duo(0,'上桌与观战',128,()=>a.open('seating'),'#baf2dd')
         duo(1,'聚会战报',128,()=>a.open('party'),'#e4dcff')
       }

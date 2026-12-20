@@ -87,6 +87,9 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
     },null,2))
     await writeFile(join(dir, 'game.json'), JSON.stringify({deviceOrientation:'portrait'}))
   } else {
+    await build({entryPoints:['client/screen/connect.js'], bundle:true, platform:'browser',
+      target:'es2018', minify:friends || release, charset:'utf8', outfile:join(dir,'screen.js')})
+    for(const file of ['screen.html','screen.css'])await copyFile('client/screen/'+file,join(dir,file))
     await copyFile('client/index.html',join(dir,'index.html'))
     await writeFile(join(dir,'games.json'),JSON.stringify(ids))
   }

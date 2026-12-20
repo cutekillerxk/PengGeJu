@@ -62,8 +62,12 @@ function lobby(ui,s,a,info,host,me,y){
   }else{
     box(2,y,w-5,75,19,'#ffdd70',null)
     text('房间号',18,y+19,12,'#795113',700)
-    text(room.code,16,y+48,31,ink,900)
-    button('邀请好友',w-130,y+17,112,39,()=>a.open('invite'),white,{icon:'share',size:15})
+    text(room.code,16,y+48,w<328?27:31,ink,900)
+    if(host){
+      const bw=Math.min(112,Math.floor((w-158)/2)),x=w-12-bw
+      button('聚会大屏',x-9-bw,y+17,bw,39,()=>a.open('screen'),s.display?.status==='live'?'#a7eed6':'#d7eeff',{size:bw<80?12:14})
+      button('邀请好友',x,y+17,bw,39,()=>a.open('invite'),white,{size:bw<80?12:14})
+    }else button('邀请好友',w-130,y+17,112,39,()=>a.open('invite'),white,{icon:'share',size:15})
     y+=86
   }
   if(ENABLE_UNO&&room.gameId==='uno'){

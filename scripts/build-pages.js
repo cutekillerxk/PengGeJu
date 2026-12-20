@@ -15,6 +15,9 @@ async function html(source,dest){
 // directory wholesale, even if there happens to be a local build in it.
 await rm(out,{recursive:true,force:true})
 await mkdir(out+'/play/assets',{recursive:true})
+await mkdir(out+'/screen',{recursive:true})
+await html('client/screen/screen.html','screen/index.html')
+await copyFile('client/screen/screen.css',out+'/screen/screen.css')
 await html('client/index.html','play/index.html')
 await html('showcase/index.html','index.html')
 await copyFile('showcase/style.css',out+'/style.css')
@@ -22,6 +25,7 @@ for(const asset of ['click.wav','party.png',...gameSpecs.map(g=>g.id+'.png')]){
   await copyFile('web/assets/'+asset,out+'/play/assets/'+asset)
 }
 const options={bundle:true,platform:'browser',target:'es2020',minify:true,charset:'utf8',format:'iife'}
+await build({...options,entryPoints:['showcase/screen.js'],outfile:out+'/screen/screen.js'})
 await build({...options,entryPoints:['showcase/site.js'],outfile:out+'/site.js'})
 const result=await build({...options,entryPoints:['client/web.js'],outfile:out+'/play/app.js',
   metafile:true,plugins:[offlinePlugin],

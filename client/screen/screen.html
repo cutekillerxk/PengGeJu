@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#191b3c">
+<title>聚会大屏 · 碰个局</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="screen.css">
+<script defer src="screen.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><canvas id="logo" aria-hidden="true"></canvas>碰个局</div>
+  <div class="station">聚会大屏</div>
+  <div id="status" role="status"></div>
+  <nav id="tools">
+    <button id="full" hidden>⛶ 全屏</button>
+    <button id="exit" hidden>退出大屏</button>
+  </nav>
+</header>
+<main>
+  <section id="pair" hidden>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 500 380" stroke="#10132f" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+        <defs><pattern id="dots" x="0" y="0" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2" fill="#161a35" stroke="none" opacity=".18"/></pattern></defs>
+        <ellipse cx="251" cy="344" rx="210" ry="19" fill="#131333" stroke="none"/>
+        <path d="M25 94l36-2 14-32 10 34 37 9-35 12-9 35-15-34zM385 229l32-10 10-37 13 34 36 10-33 12-12 35-12-33z" fill="#ffcd40"/>
+        <g transform="translate(250 200) rotate(-7)">
+          <path d="M-90 -148l75 66 82-86" fill="none"/><path d="M-110 80l-23 58h43l24-58M110 80l23 58H90L66 80" fill="#ffeead"/>
+          <rect x="-165" y="-99" width="342" height="218" rx="41" fill="#8e6af1"/>
+          <rect x="-174" y="-110" width="334" height="218" rx="41" fill="#c8b5ff"/>
+          <rect x="-171" y="-107" width="328" height="212" rx="39" fill="url(#dots)" stroke="none"/>
+          <rect x="-150" y="-85" width="247" height="167" rx="30" fill="#98f2d5"/>
+          <path d="M-136-40q0-32 33-32H61" fill="none" stroke="#ecfff1" stroke-width="10"/>
+          <path d="M-79-19v12M19-19v12" stroke-width="18"/>
+          <path d="M-54 14q25 45 50 0" fill="#ff8c83"/>
+          <path d="M-100 13h18M23 13h18" stroke="#ff8c83" stroke-width="10"/>
+          <circle cx="127" cy="-51" r="15" fill="#ffcd40"/><path d="M116-42l19-16M118 1h17M118 17h17M118 33h17"/>
+        </g>
+        <path d="M397 51l7-31M421 72l40-24M431 97l29 4" stroke="#ffcd40" stroke-width="11"/>
+        <g transform="translate(376 266) rotate(16)">
+          <rect x="-47" y="-78" width="102" height="175" rx="21" fill="#eb833a"/>
+          <rect x="-54" y="-83" width="102" height="172" rx="19" fill="#ffce42"/>
+          <rect x="-42" y="-65" width="78" height="127" rx="10" fill="#fffcf4" stroke-width="5"/>
+          <path d="M-15 76h22M-23 0L-8 15 17-15"/>
+        </g>
+      </svg>
+    </div>
+    <form autocomplete="off">
+      <h1>把牌桌搬上大屏</h1>
+      <p>房主在手机房间里点「聚会大屏」，生成配对码。</p>
+      <label for="digits">6 位配对码</label>
+      <input id="digits" type="text" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6" placeholder="000000" autocomplete="off" spellcheck="false">
+      <button type="submit">连接牌桌 →</button>
+      <p id="tip" role="alert"></p>
+    </form>
+  </section>
+  <div id="board" hidden></div>
+</main>
+<footer><strong id="tag">只读观战</strong><div id="ticker">大屏不占座。每个人只在自己的手机上看手牌和身份。</div><div id="pager"></div></footer>
+<noscript>请使用支持 JavaScript 的浏览器打开聚会大屏。</noscript>
+</body>
+</html>

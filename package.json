@@ -1,6 +1,6 @@
 {
   "name": "penggeju",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "start:release": "node server/index.js --release",
     "bench": "node scripts/bench.js",
     "bench:uno": "node scripts/uno-bench.js",
+    "test:screen": "node scripts/screen-playtest.js",
     "test:next": "node scripts/next-playtest.js",
     "test:growth": "node scripts/growth-playtest.js",
     "test:sync": "node scripts/sync-playtest.js",
