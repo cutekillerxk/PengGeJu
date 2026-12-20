@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act, create, evaluate, tick, view } from '../server/games/poker.js'
+import { act, create, evaluate, tick, view, winningMask } from '../server/games/poker.js'
 
 function table(n, handNumber = 1) {
   const players = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: '玩家' + i, avatar: i }))
@@ -141,17 +141,33 @@ test('timeouts check for free, otherwise fold, and never advance twice at one ti
   assert.equal(tick(s, due + 90_000), false)
 })
 
+test('结算高亮恰好五张，兼容公牌成牌、A2345、两组三条与同花',()=>{
+  for(const line of [
+    'Ac 2d 3h 4c Ks 5c Qh','Kd Ks Kc 6h 6d 6s 5s','As Js 3c 8s 9s 4s 5s',
+    '2c 3c 4c 5c 6c 6d 7h','Ac Ah Kh Ks Qs 2c 2d','Tc Jc Qc Kc Ac 5s Ad'
+  ]){
+    const cards=line.split(' ')
+    const mask=winningMask(cards.slice(0,5),cards.slice(5))
+    const chosen=cards.filter((_,i)=>mask&(1<<i))
+    assert.equal(chosen.length,5)
+    assert.deepEqual(evaluate(chosen),evaluate(cards))
+  }
+  assert.equal(winningMask([],[]),0)
+})
+
 test('all-in leaves a call decision, then deals the board and compares hands', () => {
   const s = table(2)
   deal(s, ['Ac Ah', 'Kc Kh'], '2s 3d 7h 8c 9s')
   play(s, 'allIn')
   assert.equal(s.phase, 'preflop')
   assert.equal(view(s, 'p1').legal.call, 980)
+  assert.ok(view(s,'guest').players.every(p=>!('winningMask' in p)))
   assert.equal(view(s, 'p1').legal.minRaise, null)
   play(s, 'call')
   assert.equal(s.phase, 'ended')
   assert.deepEqual(s.board, ['2s', '3d', '7h', '8c', '9s'])
   assert.deepEqual(s.winners, [{ id: 'p0', amount: 2000, handName: '一对' }])
+  assert.deepEqual(view(s,'guest').players.map(p=>p.winningMask),[124,undefined])
   assert.deepEqual(view(s, 'guest').players.map(p => p.cards.length), [2, 2])
 })
 
@@ -169,6 +185,7 @@ test('folded chips count in the pot, a board tie splits it clockwise from the de
   assert.deepEqual(s.players.map(p => p.won), [0, 82, 81])
   assert.deepEqual(view(s, 'guest').players.map(p => p.cards.length), [0, 2, 2])
   assert.deepEqual(view(s, 'guest').players.map(p => p.handName), ['', '皇家同花顺', '皇家同花顺'])
+  assert.deepEqual(view(s,'guest').players.map(p=>p.winningMask),[undefined,31,31])
 })
 
 test('main and side pots are awarded only to eligible hands', () => {

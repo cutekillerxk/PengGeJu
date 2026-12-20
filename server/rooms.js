@@ -6,7 +6,7 @@ import { send, requireValid, RequestError } from './room-protocol.js'
 import * as spy from './games/spy.js'
 import * as poker from './games/poker.js'
 import { applySyncSettings, syncSettingsView } from './games/sync.js'
-import { scheduleReply, flushReply } from './bots/personality.js'
+import { flushReply } from './bots/personality.js'
 import {teamsFor,assignTeams} from './fuse-teams.js'
 import {pokerInfo,buyIn,pokerLoan,clearPending,loanView,restorePokerBots} from './poker-table.js'
 import { hasFullhouse } from './bots/poker.js'
@@ -17,7 +17,7 @@ import { enroll, watch, seating } from './seating.js'
 import { clearPoll, nextPlan, nextRequest } from './next-round.js'
 import { festivalView, festivalRequest, checkStage, beginStage } from './festival.js'
 import { predict, predictionView } from './prediction.js'
-import { giftKind, reactionCooldown } from './reaction-types.js'
+import { handleReaction, flushReactions } from './reaction-service.js'
 import { createRuntime, MAINTENANCE_MS } from './runtime.js'
 import { games, deal, profile } from './game-registry.js'
 import { settle, settlementRetry } from './room-settlement.js'
@@ -436,28 +436,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       for(const p of room.players)send(p.client,{type:'warning',serial:room.serial,id:player.id,card,text:'警告一次'})
       return
     }
-    if (type === 'react') {
-      const { kind, targetId } = request
-      const gift=giftKind(kind)
-      requireValid(gift || ['clap','nice','laugh','think','wow','cheer','legend','monster','sweat','lucky','mercy','brave'].includes(kind), '请选择互动表情')
-      const inHand = room.game && room.game.phase !== 'ended'
-      requireValid(!inHand || room.seats.has(player.id), '观战中，下一局可以互动')
-      if (inHand && room.gameId === 'spy') {
-        requireValid(room.game.players.find(p => p.id === player.id)?.alive, '出局后请安静观战')
-      }
-      if(gift){
-        requireValid(typeof targetId==='string' && targetId!==player.id, '请点其他玩家的头像发送道具')
-        requireValid(!(room.gameId==='spy' && room.game?.phase==='vote'), '投票期间不能发送道具')
-      }
-      requireValid(targetId == null || room.players.some(p => p.id === targetId &&
-        (!inHand || room.seats.has(p.id))), '该玩家已离开座位')
-      requireValid(player.lastReact == null || now - player.lastReact >= reactionCooldown, '稍等一下再发吧')
-      player.lastReact = now
-      for (const p of room.players) send(p.client, { type, kind, id: player.id, targetId: targetId ?? null })
-      screens.react(room,kind,player.id,targetId)
-      scheduleReply(room,request,player,now)
-      return
-    }
+    if (type === 'react' || type === 'reactReply') return handleReaction(room,player,request,now,screens)
     if (type === 'extend') {
       const g = room.game
       requireValid(canExtend(room, player.id, now) && request.deadline === g.deadline, '当前无法加时')
@@ -681,6 +660,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     const saveAll=store && now-checkpoint>=30_000
     if (saveAll) checkpoint=now
     for (const room of rooms.values()) {
+      flushReactions(room,now,screens)
       const reply=flushReply(room,now)
       if(reply)screens.react(room,reply.kind,reply.id,reply.targetId)
       if (settlementRetry.has(room)) {

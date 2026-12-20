@@ -3,6 +3,7 @@ import { completeStage } from './festival.js'
 import { randomBytes } from 'node:crypto'
 import { START as pokerStart } from './games/poker.js'
 import { settlementQueue } from './settlements.js'
+import { exchangeHighlights } from './social-record.js'
 import { selectMoments, matchMoments, featuredMoments } from './moments.js'
 
 const RECENT = 30
@@ -224,7 +225,8 @@ function view(room) {
   // Scores have different units across games. Rank by wins, then win rate.
   players.sort((a, b) => b.won - a.won || b.won / b.played - a.won / a.played || b.bestStreak - a.bestStreak)
   const recent = data.recent.map(({ summary }) => ({ ...summary, winners: [...summary.winners] }))
-  return { total: data.total, practice: data.practice, players, mvpId: players[0]?.won ? players[0].id : null,
+  const social=exchangeHighlights(room)
+  return { ...(social.length?{social}:{}), total: data.total, practice: data.practice, players, mvpId: players[0]?.won ? players[0].id : null,
     recent, moments: featuredMoments(data.recent) }
 }
 

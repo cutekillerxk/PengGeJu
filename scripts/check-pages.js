@@ -173,6 +173,13 @@ async function exercise(browser, device, width, height) {
       if (id === 'uno') assert.equal(await button(/^互动 机·/).count(), 3, 'UNO 应有三位机器人对手')
       assert.equal(await button(/^(邀请好友|创建房间|账号管理)$/).count(), 0, '单机版不应出现联网操作')
       await screenshot(id)
+      if(id==='poker'){
+        await press(button('快捷互动'))
+        await press(button('全桌干杯'))
+        await page.waitForTimeout(1600)
+        await screenshot('toast')
+        await inspect(page,device+' 全桌干杯')
+      }
       await press(menu)
       await button('对局设置').waitFor()
       if (id === 'ddz') {

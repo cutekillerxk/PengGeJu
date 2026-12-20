@@ -108,7 +108,8 @@ export function transfers(ui,g,me,order=g.hand){
   return {moves,counts,deckCount}
 }
 
-export function cardMotion(ui,g,me,hidden,order=g.hand){
+export function cardMotion(ui,g,me,hidden,order=g.hand,action){
+  const lift=action?.one?Math.sin(Math.PI*clamp((action.ms-85)/760,0,1))**2:0
   const {moves,counts,deckCount}=transfers(ui,g,me,order)
   const m=ui.reducedMotion?null:ui.motion,old=m&&!m.deal?m.old:null
   const incoming=new Map(),targets=new Map()
@@ -142,6 +143,11 @@ export function cardMotion(ui,g,me,hidden,order=g.hand){
       return null
     }
     const current=v||pose.dragging?pose:sliding(previous(card.id),pose)
+    if(lift&&me?.id===action.one&&!pose.dragging){
+      current.y-=lift*Math.min(9,pose.h*.13)
+      current.angle=(current.angle||0)-.14*lift
+      current.lift=lift
+    }
     slots.set(cardKey(card.id),{...current,hidden})
     paint(ui,current,hidden?null:card,state)
     return current
@@ -183,5 +189,5 @@ export function cardMotion(ui,g,me,hidden,order=g.hand){
       if(target)slots.set(cardKey(card.id),{...pose,hidden:turn<=.5})
     }
   }
-  return {deckCount,count,seat,surface,discard,hand,finish}
+  return {deckCount,count,seat,surface,discard,hand,finish,action}
 }

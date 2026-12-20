@@ -1,3 +1,4 @@
+import {revealTime,streamers,unanimous} from './poll-effects.js'
 import {selectionLift} from './physical.js'
 import {ink,yellow,muted,white} from './draw.js'
 import {defaults,readQuestions,rounds} from '../server/games/sync-settings.js'
@@ -110,6 +111,7 @@ function title(ui,g,step,local){
   icon('spark',24,68,16,white)
   text(step,38,68,13,ink,800,'left',w-62)
   lines.forEach((row,i)=>text(row,20,99+i*25,size,ink,900,'left',w-42,.25))
+  if(reveal&&unanimous(g))streamers(ui,w,44,h,revealTime(ui,'predict'))
   return 44+h+17
 }
 
@@ -130,7 +132,7 @@ function seats(ui,g,id,y,a){
     const fg=won?'#8c4f08':p.done?teal:muted
     box(x,top,cw-5,row-6,13,won?'#ffdf7c':p.done?'#dbf7ed':'#f3eee5',null)
     const left=won?54:41,cx=won?x+26:x+21
-    avatar(p.avatar,cx,cy,29,won?'happy':undefined)
+    avatar(p.avatar,cx,cy,29,won?'happy':undefined,p.id)
     ui.seat(p.id,cx,cy,15)
     text(display,x+left,cy-8,13,ink,800,'left',cw-left-10)
     const note=publicAnswers?(p.answer==null?'未投票':letter(p.answer)+' · '+g.options[p.answer]):
@@ -170,7 +172,7 @@ function options(ui,g,local,step,refresh,y){
   return y+row*Math.ceil(g.options.length/cols)
 }
 
-function tally(ui,g,y,local){
+function tally(ui,g,y){
   const {width:w,text,box}=ui
   const {votes,leading,counts}=g.result
   if(votes<2){
@@ -180,17 +182,17 @@ function tally(ui,g,y,local){
   }
   const named=g.mode==='people',cols=named?2:1,cw=(w-4)/cols
   const row=named?40:45
-  const t=ui.reducedMotion?1:1-(1-Math.max(0,Math.min(1,(ui.now-local.revealAt)/500)))**3
-  if(t<1)ui.animating=true
+  const progress=revealTime(ui,'predict')
   for(const [i,opt] of g.options.entries()){
     const x=4+cw*(i%cols),top=y+row*Math.floor(i/cols),cy=top+(row-8)/2
-    const width=cw-10,win=leading.includes(i)
+    const t=Math.min(1,Math.max(0,(progress-.018*i)/.75))
+    const width=cw-10,win=leading.includes(i)&&t>.78
     box(x,top,width,row-8,11,white,win?ink:'#dfd9d4',win?2:1)
     const bar=(width-4)*counts[i]/votes*t
     if(bar>0)box(x+2,top+2,bar,row-12,9,win?mint:'#e5deff',null)
     text(letter(i),x+9,cy,13,ink,900)
     text(opt,x+28,cy,named?13:15,ink,700,'left',width-74)
-    text(counts[i]+' 票',x+width-9,cy,13,win?teal:muted,900,'right')
+    text(Math.round(t*counts[i])+' 票',x+width-9,cy,13,win?teal:muted,900,'right')
   }
   return y+row*Math.ceil(g.options.length/cols)+3
 }
@@ -215,16 +217,15 @@ export function sync(ui,g,id,act,local,refresh,a){
   if(local.syncStep!==step){
     local.syncStep=step
     local.pick=null
-    local.revealAt=ui.now
   }
   const me=g.players.find(p=>p.id===id)
   const pending=g.players.filter(p=>!p.done).length
   const answer=g.phase==='answer',reveal=g.phase==='result'
   const goal=g.mode==='people'?'选出最符合的人':'选出你自己的答案'
-  let y=title(ui,g,reveal?'本题揭晓 · '+g.result.votes+' 人作答':answer?'第一步 · '+goal:'第二步 · 猜哪一项得票最多',local)
+  let y=title(ui,g,reveal?unanimous(g)?'全桌同心！'+g.result.votes+' 人答案一致':'本题揭晓 · '+g.result.votes+' 人作答':answer?'第一步 · '+goal:'第二步 · 猜哪一项得票最多',local)
   const seconds=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   if(reveal){
-    y=tally(ui,g,y,local)
+    y=tally(ui,g,y)
     const mine=g.mine
     if(mine&&g.result.votes>=2){
       const guess=mine.guess,correct=g.result.leading.includes(guess)

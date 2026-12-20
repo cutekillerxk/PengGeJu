@@ -163,7 +163,8 @@ export function drawClock(ui,s,a){
   const font=Math.min(h-high-2,25)+pulse*2
   const right=x+w
   const clockWidth=c.seconds>9?53:40
-  ui.box(x,y,w,h,Math.min(9,h/4),dark?'#104c43':'#fffaf0',null)
+  const surface=c.hot?(dark?'#633444':'#ffe4dc'):c.warn?(dark?'#584932':'#fff0c9'):dark?'#104c43':'#fffaf0'
+  ui.box(x,y,w,h,Math.min(9,h/4),surface,null)
   ui.text(c.seconds,x+clockWidth-19,cy,font,fg,900,'right')
   ui.text('秒',x+clockWidth-16,cy+3,13,fg,800)
   const copy=ui.extendedKey===c.key&&ui.extendedUntil>Date.now()&&!c.hot&&c.extra===0?'加时成功':message

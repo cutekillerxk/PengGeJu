@@ -48,7 +48,7 @@ function event(id,old,g){
         (['play','uno','catch'].includes(type)&&['draw2','draw4'].includes(g.top?.value))){
       for(const p of g.players){
         const count=p.count-seat(old,p.id)?.count
-        if(Number.isSafeInteger(count)&&count>=4)return mark('penalty','flip',p.id,'#ffa3ad',{count})
+        if(Number.isSafeInteger(count)&&count>=2)return mark('penalty','flip',p.id,'#ffa3ad',{count})
       }
     }
     const swap=g.mode==='party'&&['7','0'].includes(g.top?.value)
@@ -196,8 +196,16 @@ function accent(ui,h,index,seat,area,t){
     ctx.globalAlpha=fade
     ctx.translate(px,py);ctx.scale(scale,scale)
     ctx.rotate(side*(1-burst)*.38)
-    dot(0,1.5,12,ink)
-    dot(0,0,11.5,h.color,ink,1.5)
+    if((typeof ENABLE_UNO==='undefined'||ENABLE_UNO)&&h.kind==='one'){
+      // The raised card is an emblem, never an opponent's private face.
+      ctx.translate(0,(1-burst)*10)
+      ctx.rotate(side*Math.sin(t*Math.PI)*.32)
+      ctx.scale(1.48,1.48)
+      ui.box(-7.5,-9.5,15,19,3,'#ffeb8b',ink,1)
+    }else{
+      dot(0,1.5,12,ink)
+      dot(0,0,11.5,h.color,ink,1.5)
+    }
     emblem(ui,h,index,t)
   }
   ctx.restore()

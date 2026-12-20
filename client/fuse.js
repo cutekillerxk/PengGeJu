@@ -1,4 +1,5 @@
 import {ink,white,muted,yellow} from './draw.js'
+import {alarmScene,drawAlarm,finale} from './fx-fuse.js'
 import {fuseFrame} from './fuse-physical.js'
 import {grab,carriedPose} from './hand-drag.js'
 import {selectionLift,paintCard} from './physical.js'
@@ -113,7 +114,7 @@ function roster(ui,g,id,a,y,h,vertical,frame){
     const cx=x+(vertical?bw/2-(beside?8:0):size/2+6)
     ctx.save()
     if(!p.alive)ctx.globalAlpha=.46
-    avatar(p.avatar,cx,cy,size)
+    avatar(p.avatar,cx,cy,size,undefined,p.id)
     ctx.restore()
     ui.seat(p.id,cx,cy,size/2)
     const bx=beside?cx+18:cx+size*.37,by=beside?cy:cy+size*(vertical?.20:.32)
@@ -208,8 +209,9 @@ function flights(ui,frame){
 
 function desk(ui,g,y,h,frame,draw){
   const {width:w,ctx,text,line,box,icon,hit,path}=ui
-  const alarm=frame.alarm&&(g.phase==='rescue'||g.phase==='route'||g.lastEvent?.alarm)
-  const dark=alarm?'#702944':purple,compact=h<149
+  const scene=frame.alarm&&alarmScene(ui,g)
+  const alarm=scene&&!(scene.kind==='out'&&scene.age>435)
+  const dark=!alarm?purple:scene.kind==='safe'?'#10584f':'#702944',compact=h<149
   const cx=w*.265,right=w*.724,cy=y+h*.51,cardH=Math.min(156,(h-(compact?48:65))*.92)
   ui.cardOrigin={x:cx,y:cy}
   ui.cardDest={x:right,y:cy}
@@ -249,9 +251,16 @@ function desk(ui,g,y,h,frame,draw){
     text('炸弹 '+frame.danger+' 张 · 仅我方可见',right,ty,compact?11:12,mint,800,'center')
   }else{
     const event=g.lastEvent?.type
-    const shown=alarm?'alarm':cards[event]?event:event==='route'?'kit':null
+    const shown=cards[event]?event:event==='route'?'kit':null
     const bw=cardH*.705
-    if(shown&&frame.shown)card(ui,shown,right-bw/2,cy-cardH/2,bw,cardH,1)
+    if(alarm){
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(w*.5,y+(compact?22:30),w*.47,h-(compact?41:58))
+      ctx.clip()
+      drawAlarm(ui,scene,right,cy,Math.min(cardH*1.12,w*.37))
+      ctx.restore()
+    }else if(shown&&frame.shown)card(ui,shown,right-bw/2,cy-cardH/2,bw,cardH,1)
     else{
       const r=cardH*.406
       ui.dot(right,cy,r,'#5a4986','#9180c4',1.5)
@@ -303,6 +312,7 @@ function finish(ui,g,id,a){
   box(2,3,w-6,head,18,purple,ink,2,2)
   const art=compact?67:Math.min(105,w*.28)
   ui.art('fuse',10,3+(head-art)/2,art,art,14)
+  finale(ui,g,10,3+(head-art)/2,art)
   const x=(w+art+16)/2
   const title=teams[team-1]+(won?' · 我们赢了！':'获胜！')
   text(title,x,head*.39,compact?19:22,yellow,900,'center',w-art-31)
@@ -317,7 +327,7 @@ function finish(ui,g,id,a){
     const step=(w-84)/2
     for(const [i,p] of g.players.filter(p=>p.team===n).entries()){
       const x=49+step*i,cy=y+(row-6)/2,size=Math.min(36,step*.29)
-      avatar(p.avatar,x+size/2,cy,size)
+      avatar(p.avatar,x+size/2,cy,size,undefined,p.id)
       ui.seat(p.id,x+size/2,cy,size/2)
       hit('互动 '+p.name,x,y,step-4,row-6,()=>a.react(p.id))
       const tx=x+size+3

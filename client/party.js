@@ -1,7 +1,7 @@
 import {gameById} from './catalog.js'
 import {miniClock} from './turn-clock.js'
 import {ink,yellow,white,muted} from './draw.js'
-import {champions,selection,teaser,reel,recapMoments,keepsake,reportText,savePoster} from './moments.js'
+import {exchangeCards,champions,selection,teaser,reel,recapMoments,keepsake,reportText,savePoster} from './moments.js'
 
 const green='#097758', mint='#b6f0d8', lavender='#eae3ff'
 const plus=v=>v>0?'+'+v:String(v)
@@ -236,6 +236,7 @@ function overview(ui,s,a,w,report,platform){
     y+=55
   }
   y=actions(y)
+  y=exchangeCards(ui,report.social,w,y)
   text('朋友榜',0,y+23,17)
   text('按胜局、胜率、连胜排序',w,y+23,12,muted,500,'right')
   y+=46

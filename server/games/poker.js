@@ -168,6 +168,21 @@ function refund(s) {
   note(s, first.name + ' 收回未跟注的 ' + excess + ' 分')
 }
 
+// Seven public cards at showdown. Prefer a board-only solution when there
+// are several equal best hands. No comparison here affects the payout.
+export function winningMask(board, hole) {
+  if (board.length !== 5 || hole.length !== 2) return 0
+  const cards = [...board, ...hole]
+  const best = evaluate(cards).score
+  for (let i = 6; i > 0; i--) {
+    for (let j = i - 1; j >= 0; j--) {
+      const five = cards.filter((_, k) => k !== i && k !== j)
+      if (compare(evaluate(five).score, best) === 0) return 127 ^ (1 << i) ^ (1 << j)
+    }
+  }
+  return 0
+}
+
 function finish(s, live) {
   s.phase = 'ended'
   s.turnId = null
@@ -207,6 +222,7 @@ function finish(s, live) {
   }
   for (const p of live) {
     if (!p.won) continue
+    if (s.showdown) p.winningMask = winningMask(s.board, p.cards)
     p.stack += p.won
     const handName = hands.get(p)?.handName ?? '其他玩家弃牌'
     s.winners.push({ id: p.id, amount: p.won, handName })
@@ -355,6 +371,7 @@ export function view(s, playerId) {
         id: p.id, name: p.name, avatar: p.avatar, stack: p.stack, startStack: p.startStack, bet: p.bet,
         total: p.total, folded: p.folded, allIn: p.allIn,
         cards: visible ? [...p.cards] : [], shownCard: p.shownCard ?? null, lastAction: p.lastAction, won: p.won,
+        ...(s.showdown && !p.folded && p.won && p.winningMask ? { winningMask: p.winningMask } : {}),
         handName: visible && s.board.length >= 3 ? evaluate([...p.cards, ...s.board]).handName : ''
       }
     })

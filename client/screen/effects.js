@@ -1,8 +1,9 @@
-import {drawFlight} from '../gift-art.js'
+import {drawFlight,drawGift,drawPair} from '../gift-art.js'
 import {gifts} from '../../server/reaction-types.js'
 import {$,el,portrait} from './draw.js'
 
 const phrases=new Map([
+  ['smirk','坏笑'],['shock','震惊！'],['blank','无语'],['cry','大哭'],
   ['clap','配合默契'],['nice','漂亮！'],['laugh','哈哈哈'],['think','让我想想'],['wow','厉害了'],['cheer','加油！'],
   ['legend','赌神来了！'],['monster','赌怪！'],['sweat','手心冒汗'],['lucky','好运来！'],['mercy','手下留情'],['brave','放马过来']
 ])
@@ -183,13 +184,13 @@ export function screenEffects(){
     if(pending.length>6)pending.shift()
     if(!frame)frame=requestAnimationFrame(draw)
   }
-  function announce({title,p,style},priority){
+  function announce({title,p,style,mood},priority){
     if(document.hidden||!priority&&performance.now()<priorityUntil)return
     if(priority)priorityUntil=performance.now()+1000
     clearTimeout(timer)
     notice.replaceChildren()
     notice.className=style
-    if(p)notice.append(portrait(p),el('from',p.name))
+    if(p)notice.append(portrait(p,mood),el('from',p.name))
     notice.append(el('words',title))
     notice.hidden=false
     timer=setTimeout(()=>{notice.hidden=true;notice.replaceChildren()},1900)
@@ -217,14 +218,32 @@ export function screenEffects(){
     const target=room.players.find(row=>row.id===msg.targetId)
     const gift=gifts.find(([key])=>key===msg.kind)
     if(!p||msg.targetId!=null&&!target)return
-    if(gift&&target){
+    const pairs={joinedToast:'加入干杯',pairedToast:'碰杯成功',pairedFive:'击掌成功'}
+    if(msg.kind==='roundToast'){
+      announce(format('发起全桌干杯',p,'mint'))
+      const from=locate(p.id)
+      if(from)queue((ctx,t)=>{
+        ctx.save()
+        ctx.globalAlpha*=Math.min(1,(1-t)*4)
+        drawGift(ctx,'toast',from.x,from.y-60*Math.sin(t*Math.PI),62+12*Math.sin(t*Math.PI))
+        ctx.restore()
+      },1150)
+    }else if(target&&Object.hasOwn(pairs,msg.kind)){
+      announce(format('与 '+target.name+' '+pairs[msg.kind],p,'mint'))
+      const from=locate(p.id),to=locate(target.id)
+      if(from&&to){
+        const center={x:(from.x+to.x)*.5,y:Math.max(76,(from.y+to.y)*.5-60)}
+        const scale=Math.min(2,Math.max(1,innerWidth/1024))
+        queue((ctx,t)=>drawPair(ctx,msg.kind,from,to,center,t,scale),1250)
+      }
+    }else if(gift&&target){
       announce(format(gift[1]+' → '+target.name,p,'mint'))
       const from=locate(p.id), to=locate(target.id)
       if(!reduced&&from&&to){
         const scale=parseFloat(getComputedStyle(document.documentElement).fontSize)/10
         queue((ctx,t)=>drawFlight(ctx,msg.kind,from,to,t,scale),1450)
       }
-    }else if(phrases.has(msg.kind))announce(format(phrases.get(msg.kind),p,'mint'))
+    }else if(phrases.has(msg.kind))announce({...format(phrases.get(msg.kind),p,'mint'),mood:msg.kind})
   }
   function salute(){
     if(!reduced&&!document.hidden)queue(volley(86),2150)

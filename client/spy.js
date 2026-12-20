@@ -1,3 +1,4 @@
+import {ballot,revealTime} from './poll-effects.js'
 import {dealAt,paintCard,path} from './physical.js'
 
 const INK = '#151933'
@@ -145,14 +146,27 @@ function wordCard(ui, g, me, local, refresh, x, y, w, h) {
 
 function finalCard(ui, g, x, y, w) {
   const spiesWin = g.winner === 'spy'
+  const reveal=revealTime(ui,'vote')
   ui.box(x, y, w, 111, 18, g.voided ? '#e4e4ef' : spiesWin ? '#bbb4ff' : MINT, INK, 2.5, 4)
-  ui.text(g.voided ? '本局作废' : spiesWin ? '卧底获胜！' : '平民获胜！', x + w / 2, y + 25, 23, INK, 900, 'center')
+  ui.text(g.voided ? '本局作废' : reveal<.5?'身份揭晓中':spiesWin ? '卧底获胜！' : '平民获胜！', x + w / 2, y + 25, 23, INK, 900, 'center')
   const half = (w - 30) / 2
   for (const [i, label, word] of [[0, '平民词', g.civilianWord], [1, '卧底词', g.spyWord]]) {
     const left = x + 10 + (half + 10) * i
-    ui.box(left, y + 45, half, 56, 11, CREAM, INK, 1.5)
-    ui.text(label, left + half / 2, y + 60, 12, '#595b72', 700, 'center')
-    wordText(ui,word,left+half/2,y+83,18,half-10)
+    const t=Math.min(1,Math.max(0,(reveal-.12-i*.17)/.65))
+    const cx=left+half/2
+    if(t<1){
+      ui.ctx.save()
+      ui.ctx.translate(cx,0);ui.ctx.scale(Math.max(.04,Math.abs(Math.cos(Math.PI*t))),1);ui.ctx.translate(-cx,0)
+    }
+    if(t<.5){
+      ui.box(left,y+45,half,56,11,'#392c69',INK,1.5)
+      ui.icon('spark',cx,y+73,28,YELLOW)
+    }else{
+      ui.box(left,y+45,half,56,11,CREAM,INK,1.5)
+      ui.text(label,cx,y+60,12,'#595b72',700,'center')
+      wordText(ui,word,cx,y+83,18,half-10)
+    }
+    if(t<1)ui.ctx.restore()
   }
   return y + 126
 }
@@ -192,7 +206,7 @@ function stage(ui,g,meId,a,local,refresh,x,y,w,clock) {
   if(who){
     const pulse=1+Math.sin(ui.tween*Math.PI)*.08
     dot(ax,y+h/2,(compact?23:31)*pulse,null,dark?'#a69cff':'#ffffff',2.5)
-    avatar(who.avatar,ax,y+h/2,compact?40:55)
+    avatar(who.avatar,ax,y+h/2,compact?40:55,undefined,who.id)
     if(!vote&&ui.allowReact)hit('回应 '+who.name,ax-23,y+h/2-23,46,46,()=>a.react(who.id))
   }else{
     dot(ax,y+h/2,compact?21:28,CREAM)
@@ -247,9 +261,10 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
     if(current||selected)dot(cx,cy,size/2+2,null,INK,2)
     ui.ctx.save()
     if(inactive)ui.ctx.globalAlpha=.45
-    avatar(p.avatar,cx,cy,size)
+    avatar(p.avatar,cx,cy,size,undefined,p.id)
     ui.ctx.restore()
     ui.seat(p.id,cx,cy,size/2)
+    ballot(ui,p,cx,cy,size)
     if(g.phase==='reveal'&&!mine&&ui.ctx.translate){
       const t=ui.reducedMotion?1:dealAt(ui,p.id,0)
       const cw=big?23:16
@@ -266,7 +281,7 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
     }
     text(p.name+(mine?' · 我':''),cx,top+row-(short?30:big?43:36)+(compact?10:0),big?15:13,color,800,'center',cell-3)
     const status=selected?'已选中':data?.online===false&&g.phase!=='ended'?'离线':
-      g.phase==='ended'?(p.role==='spy'?'卧底':'平民')+(winner?' +1':''):''
+      g.phase==='ended'?revealTime(ui,'vote')<.48?'揭晓中':(p.role==='spy'?'卧底':'平民')+(winner?' +1':''):''
     if(!compact)text(status||playerStatus(p,g),cx,top+row-(short?14:big?21:17),big?13:12,winner?'#007654':eligible?'#6744a9':current?INK:'#69677d',600,'center',cell-2)
     if(eligible)hit('选择'+p.name,left,top,cell,row-5,()=>{
       local.voteTarget=selected?null:p.id
@@ -316,7 +331,7 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
   box(x,y,w,h,19,bot?'#302959':vote?'#e9e3ff':mine?'#ffdf73':'#dceee9',null)
   dot(ax,ay,size/2+3+Math.sin(ui.tween*Math.PI)*2,bot?'#b3a9ff':'#fff')
   if(who){
-    avatar(who.avatar,ax,ay,size)
+    avatar(who.avatar,ax,ay,size,undefined,who.id)
     if(mine)ui.seat(who.id,ax,ay,size/2)
     if(!vote&&ui.allowReact)hit('回应 '+who.name,ax-23,ay-23,46,46,()=>a.react(who.id))
   }else icon('people',ax,ay,30)
@@ -359,7 +374,7 @@ function controls(ui,g,me,local,refresh,act,a,x,y,w,tight) {
   const width=turn?w-Math.min(166,w*.41)-9:practice?Math.min(w*.52,176):w
   const left=turn?x:x+w-width
   if(practice&&!turn){
-    ui.avatar(me.avatar,x+18,y+21,35)
+    ui.avatar(me.avatar,x+18,y+21,35,undefined,me.id)
     ui.seat(me.id,x+18,y+21,18)
     if(ui.allowReact&&g.phase!=='vote')ui.hit('互动 '+me.name,x-1,y,42,42,()=>a.react(me.id))
     ui.text('我 · '+me.name,x+45,y+21,14,INK,800,'left',w-width-52)
@@ -413,8 +428,9 @@ function clueList(ui,g,meId,canVote,local,refresh,a,x,y,w,large,reserve,tight) {
     const cx=x+size/2+9, cy=y+(row-6)/2
     const left=x+size+20
     box(x,y,w,row-6,15,bg,selected?INK:active?'#795ab5':null,1.8)
-    avatar(p.avatar,cx,cy,size)
+    avatar(p.avatar,cx,cy,size,undefined,p.id)
     ui.seat(p.id,cx,cy,size/2)
+    ballot(ui,p,cx,cy,size)
     text(p.name,left,y+row*.21,large?15:14,color,800,'left',w-size-123)
     if(eligible){
       dot(x+w-19,y+row*.22,9,selected?INK:CREAM,selected?INK:'#a695c7',1.6)

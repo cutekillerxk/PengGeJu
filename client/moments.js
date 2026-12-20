@@ -170,12 +170,29 @@ export function keepsake(report,moment,offline,practice){
   }
   const heading=offline?'单机战报':'聚会战报'
   const intro=(offline?'单机试玩':players.length+' 位朋友')+'  ·  '+report.total+' 局'+(!offline&&practice?'  ·  '+practice:'')
-  return {players,hero,heading,intro,offline}
+  const social=(report.social||[]).slice(0,3).map(({title,caption,avatars})=>({title,caption,avatars:avatars.slice(0,2)}))
+  return {players,hero,heading,intro,offline,...(social.length?{social}:{})}
 }
 
-export function reportText({players,hero,heading,intro}){
+export function exchangeCards(ui,rows,w,y){
+  if(!rows?.length)return y
+  const {box,text,avatar,icon}=ui
+  for(const [i,row] of rows.entries()){
+    const cx=row.avatars.length>1?69:55
+    box(0,y,w,60,14,['#e6ddff','#d6f7ef','#ffe7bc'][i],null)
+    row.avatars.forEach((face,j)=>avatar(face,26+18*j,y+30,31,'happy'))
+    text(row.title,cx,y+18,14,ink,900)
+    icon('spark',w-20,y+17,16,violet)
+    text(row.caption,cx,y+40,12,'#42385d',650,'left',w-cx-11)
+    y+=68
+  }
+  return y+6
+}
+
+export function reportText({players,hero,heading,intro,social=[]}){
   const lines=['碰个局 · '+heading+'  '+intro]
   if(hero)lines.push('【'+hero.title+'】'+round(hero)+(hero.player?' · '+hero.player.name:''),hero.text)
+  for(const row of social)lines.push('【'+row.title+'】'+row.caption)
   for(const [i,p] of players.entries()){
     lines.push((i+1)+'. '+p.name+'  '+p.record+(p.award?'  MVP':'')+'  '+p.honors.join(' · '))
   }
@@ -193,10 +210,10 @@ function awardLines(honors){
   return [...lines,line]
 }
 
-export async function savePoster(platform,{players,hero,heading,intro,offline}){
+export async function savePoster(platform,{players,hero,heading,intro,offline,social=[]}){
   // Bound the bitmap on small devices even if a long party had many drop-ins.
   const rows=players.slice(0,20).map(p=>({...p,lines:awardLines(p.honors)}))
-  const h=200+(hero?259:0)+rows.reduce((v,p)=>v+69+(p.lines.length-1)*18,0)
+  const h=200+(hero?259:0)+(social.length?social.length*68+6:0)+rows.reduce((v,p)=>v+69+(p.lines.length-1)*18,0)
   const scale=Math.min(2,4000/h)
   await platform.savePoster(Math.ceil(390*scale),Math.ceil(h*scale),canvas=>{
     const ctx=canvas.getContext('2d')
@@ -217,6 +234,7 @@ export async function savePoster(platform,{players,hero,heading,intro,offline}){
       within(18,y,()=>ticket(ui,354,hero,true))
       y+=259
     }
+    within(18,0,()=>{y=exchangeCards(ui,social,354,y)})
     const tied=players.filter(p=>p.award).length>1
     text(offline?'我的表现':'朋友榜',18,y+5,18)
     text(rows.length<players.length?'展示前 '+rows.length+' 位':'胜局 / 参与局数',370,y+5,12,muted,600,'right')

@@ -1,6 +1,6 @@
 {
   "name": "penggeju",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -28,6 +28,7 @@
     "test:motion": "node scripts/motion-playtest.js",
     "test:poker-social": "node scripts/poker-social-playtest.js",
     "test:fuse": "node scripts/fuse-playtest.js",
+    "test:exchange": "node scripts/exchange-playtest.js",
     "test:feel": "node scripts/feel-playtest.js",
     "test:party": "node scripts/party-playtest.js",
     "test:tour": "node scripts/tour-playtest.js",

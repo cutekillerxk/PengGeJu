@@ -51,7 +51,8 @@ function seat(room,p,turn){
   const meta=game?badge(game,room.gameId,p):p.id===room.hostId?'房主':p.ready?'已准备':p.seated!==false?'等准备':'观战'
   const info=el('info',el('name',p.name),el('meta',offline?'已离线':meta))
   const active=p.id===turn
-  const node=el('seat'+(active?' active':'')+(!active&&(p.folded||p.alive===false||offline)?' dim':''),portrait(p),info)
+  const mood=offline||p.folded||p.alive===false?'down':p.allIn?'shades':active?'focus':p.ready||p.done?'happy':undefined
+  const node=el('seat'+(active?' active':'')+(!active&&(p.folded||p.alive===false||offline)?' dim':''),portrait(p,mood),info)
   node.dataset.seat=p.id
   if(game&&room.gameId==='poker'){
     if(game.dealerId===p.id)node.append(el('dealer','D'))

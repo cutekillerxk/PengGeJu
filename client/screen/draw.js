@@ -15,8 +15,8 @@ export function draw(canvas,w,h,paint){
   paint(painter(ctx,{}))
   return canvas
 }
-export function portrait(p){
+export function portrait(p,mood){
   const canvas=document.createElement('canvas')
   canvas.className='portrait'
-  return draw(canvas,80,80,ui=>p?ui.avatar(p.avatar||0,40,40,79):ui.logo(40,40,68))
+  return draw(canvas,80,80,ui=>p?ui.avatar(p.avatar||0,40,40,79,mood):ui.logo(40,40,68))
 }

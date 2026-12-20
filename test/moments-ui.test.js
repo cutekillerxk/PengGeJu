@@ -1,3 +1,4 @@
+import {recordExchange,exchangeHighlights} from '../server/social-record.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {buildSync} from 'esbuild'
@@ -135,4 +136,20 @@ test('单机战报允许选片，设备拒绝保存或复制时提供替代操�
   assert.match(p.copy,/单机战报/)
   assert.ok(p.copy.includes(r.moments[1].text))
   assert.deepEqual(p.notices,['当前设备无法保存，请复制战报','复制失败，请保存图片','战报已复制'])
+})
+
+test('聚会趣味称号只记录已完成真人互动，导出不含账号、票据或房间标识',()=>{
+  const room={players:[{id:'seatA',uid:'privateA',name:'小七',avatar:1},{id:'seatB',name:'初夏',avatar:3},{id:'botC',name:'机器人',bot:true,avatar:2}]}
+  const pair={id:'seatA',targetId:'seatB',ticket:'secretTicket'}
+  for(const kind of ['toast','highfive','egg','tomato','roundToast'])recordExchange(room,{...pair,kind})
+  recordExchange(room,{...pair,kind:'pairedFive',targetId:'botC'})
+  assert.deepEqual(exchangeHighlights(room),[])
+  recordExchange(room,{...pair,kind:'pairedFive'})
+  recordExchange(room,{kind:'pairedFive',id:'seatB',targetId:'seatA'})
+  const social=exchangeHighlights(room)
+  assert.equal(social.length,1)
+  assert.match(social[0].caption,/击掌 2 次/)
+  const record=keepsake({total:1,players:[],social},null,false,'')
+  assert.match(reportText(record),/默契搭档/)
+  assert.doesNotMatch(JSON.stringify(record),/privateA|seatA|seatB|secretTicket/)
 })

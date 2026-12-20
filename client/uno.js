@@ -1,4 +1,5 @@
 import {ink, muted, white, yellow} from './draw.js'
+import {colorAction,colorBadge,reverseFlow} from './fx-color.js'
 import {cardMotion} from './uno-physical.js'
 import {grab,carriedPose} from './hand-drag.js'
 import {selectionLift} from './physical.js'
@@ -78,6 +79,7 @@ function center(ui,g,table,draw,motion){
   const isEnd=g.phase==='ended'
   const penalty=g.drawCount>0&&!isEnd
   const cy=y-1
+  if(motion.action?.reverse)reverseFlow(ui,table.body,g.direction,motion.action.ms)
   const deck=motion.surface('uno.deck',{x:left,y:cy,w:cw,h:ch,angle:-.075})
   const dest=motion.surface('uno.discard',{x:right,y:cy,w:cw,h:ch,angle:.085})
   ui.cardOrigin=deck
@@ -98,15 +100,16 @@ function center(ui,g,table,draw,motion){
   ctx.restore()
   const card=motion.discard()
   const rowY=Math.max(cy-ch/2-17,table.body.top+11)
-  if(penalty){
+  if(penalty||motion.action?.challenge){
     arrow(ui,x-71,rowY,g.direction)
     text(direction(g),x-43,rowY,12,plum,700,'center')
-    box(x-17,rowY-11,96,22,11,rose,null)
-    text('累计摸 '+g.drawCount+' 张',x+31,rowY,13,danger,800,'center')
+    colorBadge(ui,g,x+31,rowY,motion.action)
   }else{
+    if(motion.action?.reverse)box(x-37,rowY-10,74,21,10,paper,null)
     arrow(ui,x-22,rowY,g.direction)
     text(direction(g),x+8,rowY,12,plum,700,'center')
   }
+  if(motion.action?.reverse)box(left-25,labelY-10,50,21,10,paper,null)
   text('摸牌堆',left,labelY,12,plum,700,'center')
   const color=card===g.top?g.color:ui.motion?.old?.color
   const label=!card?'翻牌中':isEnd&&card===g.top?'最后一张':wild(card)?colorName(color):cardName(card)
@@ -357,7 +360,7 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
   const change=patch=>{Object.assign(state,patch);refresh()}
   const playable=myTurn?g.hand.filter(c=>allowed.has(c.id)):[]
   const hidden=!!local.hideUno
-  const motion=cardMotion(ui,g,me,hidden,state.cards)
+  const motion=cardMotion(ui,g,me,hidden,state.cards,hidden?null:colorAction(ui,g))
   const draw=myTurn&&!hidden&&g.canDraw&&state.picked===null?()=>act({type:'draw'}):null
   const ended=g.phase==='ended'
   const reason={empty:'率先出完手牌',time:'时间到，按剩牌分排名',blocked:'无人能出牌，按剩牌分排名'}

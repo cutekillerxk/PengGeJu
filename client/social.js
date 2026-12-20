@@ -1,5 +1,5 @@
-import { gifts, giftKind, reactionCooldown } from '../server/reaction-types.js'
-import { drawFlight, drawGift } from './gift-art.js'
+import { gifts, socialKind, reactionCooldown, replies, offerDuration, responseCooldown } from '../server/reaction-types.js'
+import { drawFlight, drawGift, drawPair } from './gift-art.js'
 import { persona } from '../server/bot-traits.js'
 import {ink, muted, white, yellow} from './draw.js'
 
@@ -7,7 +7,8 @@ const faces = [
   ['clap','配合默契','#6be2bc'], ['nice','漂亮！','#ffcf4c'], ['laugh','哈哈哈','#ffb590'],
   ['think','让我想想','#c9b6ff'], ['wow','厉害了','#87daff'], ['cheer','加油！','#ffacba'],
   ['legend','赌神来了！','#ffcc57'],['monster','赌怪！','#c0a4ff'],['sweat','手心冒汗','#97e1ff'],
-  ['lucky','好运来！','#ffa8c5'],['mercy','手下留情','#f6ca89'],['brave','放马过来','#ff9978']
+  ['lucky','好运来！','#ffa8c5'],['mercy','手下留情','#f6ca89'],['brave','放马过来','#ff9978'],
+  ['smirk','坏笑','#f7bc86'],['shock','震惊','#d8c1ff'],['blank','无语','#a7ddff'],['cry','大哭','#9be3ec']
 ]
 const signed = n => n>0?'+'+n:String(n)
 
@@ -18,6 +19,30 @@ function face(ui, kind, x,y,r) {
   ctx.save()
   ctx.translate(x,y);ctx.scale(r/20,r/20)
   dot(0,0,19,fill,ink,2)
+  if(['smirk','shock','blank','cry'].includes(kind)){
+    for(const side of [-1,1]){
+      const x=side*7
+      if(kind==='smirk'){
+        line([x-4,-8-side*2,x+3,-6-side*2],ink,2.1)
+        dot(x+2,-3,2,ink)
+      }else if(kind==='blank'){
+        line([x-3,-5,x+3,-5],ink,2.4)
+        if(side>0)for(let i=0;i<3;i++)line([x+i*3,-15+i*1.7,x+i*3,-10+i*1.3],ink,1.8)
+      }else if(kind==='cry'){
+        line([x-side*4,-9,x+side*5,-4,x-side*3,-3],ink,2.6)
+        box(x-3,0,6,14,3,'#429eed',null)
+        line([x-1,2,x-1,9],white,1.5)
+      }else{
+        dot(x,-5,5.8,white,ink,1.8);dot(x,-5,1.9,ink)
+      }
+    }
+    if(kind==='smirk'){
+      ctx.beginPath();ctx.moveTo(-6,5);ctx.quadraticCurveTo(5,12,10,1);ctx.strokeStyle=ink;ctx.lineWidth=2.6;ctx.stroke()
+    }else if(kind==='blank')line([-4,6,4,6],ink,2.3)
+    else dot(0,kind==='cry'?5:8,kind==='cry'?5.6:4.5,ink)
+    ctx.restore()
+    return
+  }
   for(const side of [-1,1]){
     const v=side*7
     if(kind==='nice')icon('spark',v,-4,11,white)
@@ -101,11 +126,53 @@ function quickButton(ui,s,a,h,prompt) {
   if(!cooling)hit(label,x-3,0,60,h,()=>sendReaction(s,a,kind,target?.id))
 }
 
+// Offers live on the transient event, never in persistent account or seat
+// data. Clearing bubbles on background, reconnect or game change cancels them.
+export function offerReaction(s,msg,at,refresh){
+  if(s.quiet||!s.room||!s.session||!replies[msg.kind]||msg.serial!==s.room.serial)return
+  const e=s.bubbles.slice().reverse().find(e=>e.kind===msg.kind&&e.id===msg.id&&
+    e.targetId===(msg.kind==='roundToast'?null:s.session.id)&&!e.counter&&!e.offer)
+  if(!e||typeof msg.ticket!=='string'||!Number.isFinite(msg.expires))return
+  const until=Math.min(at+offerDuration,msg.expires-(s.skew||0))-150
+  if(until<=at)return
+  e.offer={ticket:msg.ticket,until,serial:msg.serial,phase:s.room.game?.phase==='ended'}
+  setTimeout(refresh,until-at+10)
+}
+function activeOffer(s){
+  if(s.quiet||!s.bubbles?.length||s.room.gameId==='spy'&&s.room.game?.phase==='vote')return
+  const now=Date.now()
+  if(now-(s.lastResponse??0)<responseCooldown)return
+  for(let i=s.bubbles.length-1;i>=0;i--){
+    const e=s.bubbles[i],o=e.offer
+    if(!o||now>=o.until||o.serial!==s.room.serial||o.phase!==(s.room.game?.phase==='ended'))continue
+    const p=s.room.players.find(p=>p.id===e.id)
+    if(p&&p.online!==false)return {e,p}
+  }
+}
+function replyButton(ui,s,a,h,{e,p}){
+  const x=ui.width-194,y=h/2
+  const [,label,short]=replies[e.kind]
+  const color=e.kind==='egg'||e.kind==='tomato'?'#ffb5a8':'#ffe089'
+  ui.box(x,y-15,66,30,15,ui.down===label?white:color,ink,1.4,1.5)
+  ui.avatar(p.avatar,x+15,y,22)
+  ui.text(short,x+44,y+1,14,ink,900,'center')
+  ui.hit(label,x-2,0,71,h,()=>{
+    if(activeOffer(s)?.e!==e)return
+    const {ticket,serial}=e.offer
+    e.offer=null
+    s.lastResponse=Date.now()
+    a.send({type:'reactReply',ticket,serial})
+    a.refresh()
+    setTimeout(a.refresh,responseCooldown+10)
+  })
+}
+
 function sendReaction(s,a,kind,targetId) {
   const now=Date.now()
   if(now-(s.lastReaction??0)<reactionCooldown)return a.toast('稍等一下再发吧')
   s.lastReaction=now
-  a.send({type:'react',kind,targetId:targetId??null})
+  const offer=replies[kind]?{offer:true,serial:s.room.serial}:{}
+  a.send({type:'react',kind,targetId:targetId??null,...offer})
   a.refresh()
   // The next hand can start while the cool-down is still active.
   setTimeout(a.refresh,reactionCooldown+20)
@@ -122,13 +189,15 @@ export function header(ui,s,a,h){
   const game=s.games.find(v=>v.id===room.gameId)
   const title=!g?'等待开局':!mine?.playing?'观战中':game.title
   const chars=[...title].length
-  const prompt=ui.allowReact&&!s.quiet&&w>=234+chars*15&&quickReaction(room,session.id)
-  const edge=w-(prompt?192:129)
+  const reply=ui.allowReact&&activeOffer(s)
+  const prompt=!reply&&ui.allowReact&&!s.quiet&&w>=234+chars*15&&quickReaction(room,session.id)
+  const edge=w-(reply?202:prompt?192:129)
   const showHand=g&&w>=(prompt?355:333)&&edge>=98+chars*16
   const titleWidth=edge-40-(showHand?55:0)
   text(title,40,y,Math.min(17,Math.floor(titleWidth/chars)),ink,900,'left',titleWidth)
   if(showHand)text('第 '+g.handNumber+' 局',edge,y,12,muted,600,'right')
-  if(prompt)quickButton(ui,s,a,h,prompt)
+  if(reply)replyButton(ui,s,a,h,reply)
+  else if(prompt)quickButton(ui,s,a,h,prompt)
   if(ui.allowReact){
     face(ui,'clap',w-103,y,12)
     hit('快捷互动',w-124,0,42,h,()=>a.react())
@@ -151,7 +220,8 @@ export function socialPanel(ui,s,a,w){
   if(m.type==='react'){
     const target=room.players.find(p=>p.id===m.arg)
     const directed=target&&target.id!==mine&&!(room.gameId==='spy'&&room.game?.phase==='vote')
-    const cols=directed?4:3
+    const all=!target&&!(room.gameId==='spy'&&room.game?.phase==='vote')
+    const cols=4
     const cw=(w-32-8*(cols-1))/cols
     const choose=(label,kind,x,y,width,height)=>hit(label,x,y,width,height,()=>{
       a.close()
@@ -160,27 +230,34 @@ export function socialPanel(ui,s,a,w){
     })
     const badge=target?.bot?persona(target).label:target?.flair?.title
     const named=badge?'回应 '+target.name+' · '+badge:target?'回应 '+target.name:'和大家打个招呼'
-    return {title:named,height:directed?453:418,draw(){
+    return {title:named,height:directed?469:all?409:347,draw(){
       if(directed){
         text('互动道具',17,70,14,ink,800)
-        text('点一下发送',w-17,70,12,muted,500,'right')
-        const gw=(w-48)/3
+        text('可回应碰杯、击掌或反击',w-17,70,11,muted,500,'right')
+        const gw=cw
         for(const [i,[kind,label,color]] of gifts.entries()){
-          const x=16+(gw+8)*(i%3),y=85+Math.floor(i/3)*72
-          box(x,y,gw,65,14,ui.down===label?yellow:color,null)
-          drawGift(ui.ctx,kind,x+gw/2,y+22,37)
-          text(label,x+gw/2,y+51,13,ink,800,'center')
-          choose(label,kind,x,y,gw,65)
+          const x=16+(gw+8)*(i%4),y=85+Math.floor(i/4)*61
+          box(x,y,gw,55,13,ui.down===label?yellow:color,null)
+          drawGift(ui.ctx,kind,x+gw/2,y+18,32)
+          text(label,x+gw/2,y+43,13,ink,800,'center')
+          choose(label,kind,x,y,gw,55)
         }
-        text('快捷表情',17,245,14,ink,800)
-        line([88,245,w-18,245],'#e3ded5',1)
+        text('快捷表情',17,221,14,ink,800)
+        line([88,221,w-18,221],'#e3ded5',1)
+      }else if(all){
+        const label='全桌干杯'
+        box(16,64,w-32,52,14,ui.down===label?yellow:'#ffde8b',ink,1.7,2)
+        drawGift(ui.ctx,'toast',46,90,43)
+        text(label,77,90,16,ink,900)
+        text('邀大家加入',w-29,90,12,ink,700,'right')
+        choose(label,'roundToast',16,64,w-32,52)
       }
       for(const [i,[kind,label,color]] of faces.entries()){
-        const left=16+(cw+8)*(i%cols),top=(directed?260:65)+Math.floor(i/cols)*(directed?61:85)
-        const h=directed?55:77
+        const left=16+(cw+8)*(i%cols),top=(directed?236:all?129:66)+Math.floor(i/cols)*(directed?55:67)
+        const h=directed?49:60
         box(left,top,cw,h,13,ui.down===label?color:color+'48',null)
-        face(ui,kind,left+cw/2,top+(directed?18:26),directed?12:17)
-        text(label,left+cw/2,top+(directed?42:59),directed?12:14,ink,800,'center',cw-4)
+        face(ui,kind,left+cw/2,top+(directed?16:20),directed?11.5:14)
+        text(label,left+cw/2,top+(directed?37:46),directed?12:13,ink,800,'center',cw-4)
         choose(label,kind,left,top,cw,h)
       }
     }}
@@ -225,62 +302,80 @@ export function reactionGroups(events){
 // rotation or scrolling does not leave the effect pointing at a different seat.
 function giftEffects(ui,s,events,width,height,time,reduce){
   const {ctx,box,text}=ui
-  const top=(ui.safeTop||0)+4,bottom=(ui.safeBottom||height)-4
+  const top=(ui.safeTop||0)+4
+  // Keep the action clock and bottom buttons free, even if the source
+  // seat has scrolled off screen. Effects never register gameplay hits.
+  const limit=(ui.safeBottom||height)-4
+  const bottom=Math.max(top+68,Math.min(limit-48,ui.clockRect?.y-4||limit))
   const visible=seat=>seat&&seat.y>=top&&seat.y<=bottom
   const scale=Math.min(1,Math.max(.72,Math.min(width,height)/395))
+  const center={x:width/2,y:top+(bottom-top)*.51,r:27}
   let moving=false
-  const live=events.filter(v=>time-v.at<1700).slice(-3)
-  for(const e of live){
+  const live=events.filter(v=>time-v.at<1700)
+  const latest=live.filter(e=>e.kind==='joinedToast').at(-1)
+  const shown=live.filter(e=>!latest||e===latest||e.kind!=='joinedToast'&&e.kind!=='roundToast').slice(ui.lowFx?-1:-3)
+  if(!shown.length)return false
+  ctx.save()
+  ctx.beginPath();ctx.rect(0,top+37,width,bottom-top-37);ctx.clip()
+  for(const e of shown){
     const from=s.room.players.find(p=>p.id===e.id),to=s.room.players.find(p=>p.id===e.targetId)
-    if(!from||!to)continue
+    const all=e.kind==='roundToast'
+    const paired=e.kind==='joinedToast'||e.kind==='pairedToast'||e.kind==='pairedFive'
+    if(!from||!all&&!to)continue
     const elapsed=time-e.at
     const target=ui.seats.get(e.targetId),source=ui.seats.get(e.id)
     const start=visible(source)?source:{x:width/2,y:bottom-60}
-    const end=visible(target)?target:{x:width/2,y:top+74,r:16}
-    if(!reduce){
-      if(elapsed<1000){
-        drawFlight(ctx,e.kind,start,end,elapsed/1000,scale)
-        moving=true
-      }
-      if(visible(target)&&elapsed>=640&&elapsed<1520){
-        const t=(elapsed-640)/880
-        const jump=Math.sin(Math.min(1,t*3)*Math.PI)
-        ctx.save()
-        ctx.translate(end.x,end.y-jump*4)
-        ctx.rotate(.14*Math.sin(t*12)*(1-t))
-        ui.avatar(to.avatar,0,0,end.r*2+jump*3,e.kind)
-        ctx.restore()
-        moving=true
-      }
-    }
-    if(e!==live[live.length-1]||(!reduce&&elapsed<730))continue
-    const name=p=>p.id===s.session.id?'你':p.name
-    const label=gifts.find(([key])=>key===e.kind)[1]
-    const caption=name(from)+' → '+name(to)+'  '+label
-    const w=Math.min(width-24,232,48+[...caption].length*12)
-    const x=Math.max(10,Math.min(width-w-10,end.x-w/2))
-    const y=Math.max(top,Math.min(bottom-32,end.y-end.r-42>=top+38?end.y-end.r-40:end.y+end.r+9))
-    ctx.save()
-    if(!reduce){
-      ctx.globalAlpha=Math.max(0,Math.min(1,(elapsed-730)/90,(1700-elapsed)/170))
+    const end=all?center:visible(target)?target:{x:width/2,y:top+74,r:16}
+    const location=paired?center:end
+    const symbol=e.kind==='pairedFive'?'highfive':paired||all?'toast':e.kind
+    if(!reduce&&elapsed<1000){
+      if(paired)drawPair(ctx,e.kind,start,end,center,elapsed/1000,scale,ui.lowFx,e.count)
+      else drawFlight(ctx,symbol,start,end,elapsed/1000,scale,ui.lowFx,true)
       moving=true
     }
-    box(x,y,w,31,15,white,ink,1.5,2)
-    drawGift(ctx,e.kind,x+17,y+15.5,23)
+    if(e!==shown[shown.length-1]||(!reduce&&elapsed<660))continue
+    const name=p=>p.id===s.session.id?'你':p.name
+    const label=gifts.find(([key])=>key===symbol)[1]
+    const n=new Set(live.filter(q=>q.kind===e.kind&&q.targetId===e.targetId).map(q=>q.id)).size
+    const crowd=n>=3&&!paired&&!all
+    const caption=e.kind==='joinedToast'?e.count+' 人一起干杯！':
+      all?name(from)+' 发起了全桌干杯':
+      paired?name(to)+' 和 '+name(from)+' '+label+'成功！':
+      crowd?n+' 人一起给 '+name(to)+' '+label:
+      name(from)+(e.counter?' 反击 ':' → ')+name(to)+'  '+label
+    const w=Math.min(width-24,232,48+[...caption].length*12)
+    const x=Math.max(10,Math.min(width-w-10,location.x-w/2))
+    const above=location.y-location.r-43
+    const y=Math.max(top+39,Math.min(bottom-35,above>=top+39?above:location.y+location.r+9))
+    ctx.save()
+    if(!reduce){
+      ctx.globalAlpha=Math.max(0,Math.min(1,(elapsed-660)/90,(1700-elapsed)/170))
+      if(crowd&&!ui.lowFx){
+        const t=(elapsed-660)/1040
+        for(let i=0;i<3;i++){
+          const a=Math.PI*2*(i/3+t*.46),r=location.r+10+12*Math.sin(t*Math.PI)
+          drawGift(ctx,symbol,location.x+Math.cos(a)*r,location.y+Math.sin(a)*r,20*scale)
+        }
+      }
+      moving=true
+    }
+    box(x,y,w,31,15,crowd?'#ffe385':paired?'#c4f5da':white,ink,1.5,2)
+    drawGift(ctx,symbol,x+17,y+15.5,23)
     text(caption,x+34,y+15.5,12,ink,800,'left',w-43)
     ctx.restore()
   }
+  ctx.restore()
   return moving
 }
 
 export function reactions(ui,s,width,height,time,reduce){
   const {ctx,box,text,dot}=ui
   let moving=false
-  s.bubbles=s.bubbles.filter(v=>time-v.at<2050)
+  s.bubbles=s.bubbles.filter(v=>time-v.at<2050||v.offer?.until>time)
   if(!s.bubbles.length||s.modal||!s.room)return false
-  const flights=s.bubbles.filter(v=>giftKind(v.kind))
+  const flights=s.bubbles.filter(v=>socialKind(v.kind))
   if(flights.length)moving=giftEffects(ui,s,flights,width,height,time,reduce)
-  const [m,...others]=reactionGroups(s.bubbles.filter(v=>!giftKind(v.kind)))
+  const [m,...others]=reactionGroups(s.bubbles.filter(v=>!socialKind(v.kind)))
   if(!m)return moving
   const p=s.room.players.find(p=>p.id===m.id)
   const to=s.room.players.find(p=>p.id===m.targetId)
@@ -290,7 +385,7 @@ export function reactions(ui,s,width,height,time,reduce){
   const start=ui.seats.get(m.id)||{x:width*.5,y:height*.74,r:16}
   const end=ui.seats.get(m.targetId)||start
   const top=(ui.safeTop||0)+6
-  const bottom=(ui.safeBottom||height)-6
+  const bottom=Math.max(top+52,Math.min((ui.safeBottom||height)-54,ui.clockRect?.y-5||height))
   const clampY=(v,offset)=>Math.max(top+offset,Math.min(bottom-offset,v))
   // Previous reactions shrink next to their sender. They never create a hit
   // target, move an action button, or stack full-width labels over the hand.
@@ -325,7 +420,7 @@ export function reactions(ui,s,width,height,time,reduce){
   // Keep the action summary and timer visible above the poker felt.
   const minY=ENABLE_POKER&&s.room.gameId==='poker'&&s.room.game?top+96:top
   const above=end.y-end.r-54
-  const y=clampY((above<minY?end.y+end.r+7:above)+24,24)-24
+  const y=Math.max(top+37,clampY((above<minY?end.y+end.r+7:above)+24,24)-24)
   ctx.save()
   if(!reduce){
     const fade=Math.min(1,(2050-elapsed)/230,elapsed/100)

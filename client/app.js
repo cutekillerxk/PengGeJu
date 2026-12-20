@@ -7,8 +7,10 @@ import {table} from './table.js'
 import {dialogs} from './dialogs.js'
 import {celebrate} from './celebrate.js'
 import {ruleChange} from './uno-room.js'
-import {reactions} from './social.js'
-import {giftKind} from '../server/reaction-types.js'
+import {reactions,offerReaction} from './social.js'
+import {characterFrame,characterTick} from './characters.js'
+import {frameBudget} from './frame-budget.js'
+import {socialKind} from '../server/reaction-types.js'
 import {updateHighlight,drawHighlight,clearHighlight} from './table-highlights.js'
 import {signals} from './extras.js'
 import {updateMotion,beginCardFrame,clearMotion} from './card-motion.js'
@@ -66,6 +68,7 @@ export function run(platform){
   ui.sound=kind=>{if(s.sound&&!hidden)platform.sound(kind)}
   ui.seat=(id,x,y,r)=>ui.seats.set(id,{x:ui.ox+x,y:ui.oy+y,r})
   ui.drag=(label,x,y,w,h,handlers)=>ui.drags.push({label,x:x+ui.ox,y:y+ui.oy,ox:ui.ox,oy:ui.oy,w,h,...handlers})
+  const measure=frameBudget()
   function refresh(){
     if(frame||hidden)return
     const request=typeof requestAnimationFrame==='function'?requestAnimationFrame:fn=>setTimeout(fn,16)
@@ -88,8 +91,10 @@ export function run(platform){
     ui.now=now+s.skew
     ui.skew=s.skew
     ui.reducedMotion=s.reducedMotion
+    ui.lowFx=ui.reducedMotion||measure(now,!!s.room&&!s.modal&&!!(ui.motion||ui.animating||ui.tween<1))
     clockFrame(ui,s)
     ui.tween=ui.reducedMotion?1:Math.min(1,Math.max(0,(now-changedAt)/380))
+    characterFrame(ui,s,now)
     beginCardFrame(ui,now,ui.reducedMotion||s.modal)
     ui.seats=new Map()
     ui.cardOrigin=ui.cardDest=ui.handPos=ui.potPoint=null
@@ -451,17 +456,21 @@ export function run(platform){
         setTimeout(refresh,1900)
         setTimeout(refresh,2250)
       }
+    }else if(msg.type==='reactOffer'){
+      if(!hidden&&!s.quiet&&s.room&&s.online&&!awaiting)offerReaction(s,msg,lastReply,refresh)
     }else if(msg.type==='react'){
-      if(!hidden&&(!s.quiet||msg.id===s.session?.id)&&s.room){
+      if(!hidden&&!awaiting&&s.online&&(!s.quiet||msg.id===s.session?.id)&&s.room&&
+          !(s.room.gameId==='spy'&&s.room.game?.phase==='vote'&&socialKind(msg.kind))){
         const reaction={...msg,at:lastReply}
         s.bubbles.push(reaction)
-        if(giftKind(msg.kind)){
+        if(socialKind(msg.kind)){
           // The landing sound follows the visible effect and cannot fire on another table.
-          if(msg.id===s.session?.id||msg.targetId===s.session?.id){
+          if(msg.id===s.session?.id||msg.targetId===s.session?.id||msg.kind==='roundToast'){
             setTimeout(()=>{
               if(!hidden&&s.online&&s.sound&&!s.quiet&&!s.modal&&s.bubbles.includes(reaction)
                   &&Date.now()-reaction.at<980&&(!ui.clock?.active||ui.clock.seconds>3))
-                platform.sound(msg.kind)
+                platform.sound(({salute:'praise',confetti:'flower',roundToast:'toast',joinedToast:'toast',
+                  pairedToast:'toast',pairedFive:'highfive'})[msg.kind]||msg.kind)
             },s.reducedMotion?0:560)
           }
           setTimeout(refresh,1710)
@@ -533,7 +542,7 @@ export function run(platform){
       }
       if(gesture && !g && old)cancel()
       if(!sameTable||room.serial!==prev?.serial||!!old!==!!g||resuming)s.bubbles=[]
-      else if(room.gameId==='spy'&&g?.phase==='vote')s.bubbles=s.bubbles.filter(m=>!giftKind(m.kind))
+      else if(room.gameId==='spy'&&g?.phase==='vote')s.bubbles=s.bubbles.filter(m=>!socialKind(m.kind))
       if(!resuming&&g&&g.deadline>old?.deadline&&g.turnId===old?.turnId&&g.phase===old.phase&&g.seq===old.seq&&old.canExtend&&!g.canExtend){
         // A toast at the bottom would hide the action buttons.
         ui.extendedUntil=lastReply+1500
@@ -641,6 +650,7 @@ export function run(platform){
       close(){
         s.display=null
         cancel()
+        clearMotion(ui);ui.characters=null
         connecting=false;s.online=false;s.ping=null;awaiting=false
         clearHighlight(ui);clearStage(ui);s.bubbles=[]
         s.returning='';s.resumeRooms=[]
@@ -673,6 +683,7 @@ export function run(platform){
   }
   function hide(){
     cancel()
+    ui.characters=null
     platform.sound?.stop?.()
     if(['showKey','showCard','teamSignal'].includes(s.modal?.type))close()
     s.notice=null;clearMotion(ui);clearHighlight(ui);clearStage(ui)
@@ -717,6 +728,7 @@ export function run(platform){
   let tick,lobbyTick=0
   setInterval(()=>{
     if(hidden)return
+    if(characterTick(ui,s,Date.now()))refresh()
     if((s.modal?.type==='screen'||!s.room&&!s.session&&s.resumeRooms.length)&&Date.now()>=lobbyTick){
       lobbyTick=Date.now()+1000
       refresh()

@@ -1,10 +1,10 @@
 import {ink,white,yellow} from './draw.js'
 
-// All six drawings share a 48-unit box. The pairs open and close around
+// All drawings share a 48-unit box. The pairs open and close around
 // their contact point, so the menu and the animation use the same artwork.
 const turn=Math.PI*2, hit=.56
 const pink='#ff78a8',red='#ff5249',cream='#fffae9',gold='#ffb31e',mint='#69e0ba',lilac='#b49aff'
-const colors={__proto__:null,flower:pink,tomato:red,egg:'#ffd07c',toast:gold,highfive:lilac,coin:yellow}
+const colors={__proto__:null,flower:pink,tomato:red,egg:'#ffd07c',toast:gold,highfive:lilac,coin:yellow,salute:mint,confetti:pink}
 const sides=[-1,1]
 
 function paint(c,fill,stroke=ink,width=2.2){
@@ -137,13 +137,40 @@ function coin(c){
   path(c,[0,-14,3.7,-6.4,12,-5.5,6,0,7.4,8.3,0,4.3,-7.4,8.3,-6,0,-12,-5.5,-3.7,-6.4],'#fff499',ink,1.8)
   spark(c,-12.8,-13.8,5.2,white)
 }
-function icon(c,kind,size,open=0){
+function salute(c){
+  // A small parade cap, brass badge and hand at the visor.
+  dot(c,-3,4,14,yellow,ink,2.1)
+  path(c,[-17,-1,-21,-8,-13,-15,-3,-17,13,-10,13,-3,7,0],mint)
+  path(c,[-16,-3,-3,-5,12,-4,14,-1,1,2,-16,1],'#3c4370',ink,2)
+  spark(c,-5,-10,5,yellow)
+  for(const d of sides)dot(c,-4+d*5,6,1.7,ink)
+  path(c,[-7,10,-4,12,-1,10],null,ink,1.8)
+  path(c,[11,13,12,6,5,0,8,-3,19,1,20,12],'#ffcf8d')
+  path(c,[9,12,21,10,21,17,10,19],mint)
+  spark(c,18,-14,5,white)
+}
+function confetti(c){
+  path(c,[-18,19,-9,-11,10,8],yellow)
+  path(c,[-12,-2,1,11,-7,14,-15,7],pink,ink,1.8)
+  path(c,[-10,-10,-2,-9,9,1,10,8,4,7,-8,-4],'#ef6284',ink,1.7)
+  path(c,[-2,-10,-4,-18,-1,-22,3,-20],null,ink,3.2)
+  path(c,[12,-2,16,-5,20,-4,21,0],null,ink,3)
+  spark(c,8,-13,6,white)
+  dot(c,-16,-14,3,lilac,ink,1.6);dot(c,18,9,3,mint,ink,1.6)
+}
+function icon(c,kind,size,open=0,offer=false){
   c.save();c.scale(size/48,size/48)
   if(kind==='flower')flower(c)
   else if(kind==='tomato')tomato(c)
   else if(kind==='egg')egg(c)
   else if(kind==='coin')coin(c)
-  else pair(c,kind,open)
+  else if(kind==='salute')salute(c)
+  else if(kind==='confetti')confetti(c)
+  else if(offer){
+    c.translate(9,0)
+    if(kind==='toast')glass(c)
+    else palm(c,lilac)
+  }else pair(c,kind,open)
   c.restore()
 }
 export function drawGift(ctx,kind,x,y,size){
@@ -193,7 +220,10 @@ function particles(c,kind,u){
     c.save()
     c.translate(dx*travel,dy*travel+gravity*u*u)
     c.scale(size,size)
-    if(kind==='flower'&&i%2===0){
+    if(kind==='confetti'){
+      c.rotate(angle+u*8)
+      path(c,[-5,-2,6,-2,4,3,-6,3],[pink,mint,lilac,yellow,white][i%5],ink,1.2)
+    }else if(kind==='flower'&&i%2===0){
       c.rotate(Math.sin(i+u*4)*.6)
       c.beginPath();c.moveTo(0,6)
       c.bezierCurveTo(-16,-4,-4,-10,0,-4)
@@ -224,7 +254,7 @@ function particles(c,kind,u){
     c.restore()
   }
 }
-function impact(c,kind,u){
+function impact(c,kind,u,offer=false){
   const bounce=Math.sin(Math.PI*u), pulse=Math.sin(Math.PI*Math.min(1,u*2.7))
   if(u<.38){
     c.save()
@@ -242,14 +272,14 @@ function impact(c,kind,u){
     const together=kind==='toast'||kind==='highfive'
     c.translate(0,kind==='coin'?-15*bounce:-5*bounce)
     c.rotate(together?0:.14*Math.sin(u*turn))
-    icon(c,kind,40+13*pulse+4*bounce,Math.max(0,Math.sin((u-.17)*3.8))*.78)
+    icon(c,kind,40+13*pulse+4*bounce,Math.max(0,Math.sin((u-.17)*3.8))*.78,offer)
     if(together&&u<.4)spark(c,0,-12,6+pulse*5,yellow)
   }
 }
 
 // t is the caller's normalized clock. Keep endpoints in table coordinates;
 // scale only affects the artwork and the height of the arc.
-export function drawFlight(ctx,kind,from,to,t,scale=1){
+export function drawFlight(ctx,kind,from,to,t,scale=1,lowFx=false,offer=false){
   if(!colors[kind]||!(t>=0&&t<1&&scale>0)||!Number.isFinite(scale))return
   ctx.save()
   ctx.lineCap=ctx.lineJoin='round'
@@ -265,7 +295,7 @@ export function drawFlight(ctx,kind,from,to,t,scale=1){
     const arc=above<lift&&vertical<.5 ? lift*.7 : -Math.min(lift*(1-vertical*.8),Math.max(0,above))
     const alpha=ctx.globalAlpha
     const spacing=Math.min(.065,23*scale/Math.max(1,distance))
-    for(let i=distance<42*scale?0:3;i>=0;i--){
+    for(let i=lowFx||distance<42*scale?0:3;i>=0;i--){
       const q=p-i*spacing
       if(q<0)continue
       const curve=4*q*(1-q)
@@ -280,15 +310,61 @@ export function drawFlight(ctx,kind,from,to,t,scale=1){
         if(kind==='tomato'||kind==='egg')ctx.rotate(roll*turn*p)
         else if(kind==='coin')ctx.scale(.24+.76*Math.abs(Math.cos(turn*p)),1)
         else ctx.rotate(roll*Math.sin(p*turn)*.22)
-        icon(ctx,kind,(21+19*Math.min(1,p*6)+4*curve)*scale,curve)
+        icon(ctx,kind,(21+19*Math.min(1,p*6)+4*curve)*scale,curve,offer)
       }
     }
   }else{
     const u=(t-hit)/(1-hit)
     ctx.translate(to.x,to.y);ctx.scale(scale,scale)
     ctx.globalAlpha*=Math.min(1,(1-u)*3)
-    if(u>0)particles(ctx,kind,u)
-    impact(ctx,kind,u)
+    if(u>0&&!lowFx)particles(ctx,kind,u)
+    impact(ctx,kind,u,offer)
+  }
+  ctx.restore()
+}
+
+// Two independent hands/glasses converge on the same point. An accepted
+// invitation is the only event that can trigger this paired motion.
+export function drawPair(ctx,kind,from,to,center,t,scale=1,lowFx=false,participants=2){
+  if(!['pairedFive','pairedToast','joinedToast'].includes(kind)||!(t>=0&&t<1&&scale>0)||!Number.isFinite(scale))return
+  const item=kind==='pairedFive'?'highfive':'toast'
+  const left=from.x<=to.x?from:to
+  const right=left===from?to:from
+  ctx.save()
+  ctx.lineJoin=ctx.lineCap='round'
+  if(t<hit){
+    const f=t/hit,p=f*f*(3-2*f),arc=4*p*(1-p)
+    for(const sign of [1,-1]){
+      const seat=sign===1?left:right
+      const x=seat.x+(center.x-seat.x)*p-sign*arc*scale*30
+      const y=seat.y+(center.y-seat.y)*p-Math.min(40*scale,Math.max(0,seat.y-34))*arc
+      ctx.save()
+      ctx.translate(x,y)
+      const size=scale*(.71+.5*p+.22*arc)
+      ctx.scale(size*sign,size);ctx.rotate(-.34*arc)
+      if(item==='toast')glass(ctx)
+      else palm(ctx,sign===1?lilac:mint)
+      ctx.restore()
+    }
+  }else{
+    const u=(t-hit)/(1-hit)
+    ctx.translate(center.x,center.y);ctx.scale(scale*1.4,scale*1.4)
+    ctx.globalAlpha*=Math.min(1,(1-u)*3)
+    if(u>0&&!lowFx)particles(ctx,item,u)
+    if(kind==='joinedToast'&&participants>2&&!lowFx){
+      // Fit up to six radial glasses on a small table. The label carries
+      // the exact count including the player who initiated the toast.
+      const n=Math.min(participants,6)
+      for(let i=0;i<n;i++){
+        ctx.save()
+        ctx.rotate(turn*i/n)
+        ctx.translate(8.8,12+Math.sin(u*Math.PI)*12)
+        ctx.rotate(-.29)
+        glass(ctx)
+        ctx.restore()
+      }
+      spark(ctx,0,0,6+Math.sin(u*Math.PI)*3,yellow)
+    }else impact(ctx,item,u)
   }
   ctx.restore()
 }

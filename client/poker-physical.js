@@ -7,11 +7,17 @@ const flip=t=>Math.cos((1-unit(t))*Math.PI)
 
 // Positions are stored without a rank or suit. A reconnect, privacy cover or
 // spectator view cannot recover a card face from a previous frame.
-function place(ui,key,pose,up,code,card,marked=false){
+function place(ui,key,pose,up,code,card,marked=false,winning=false){
   ui.slots?.set(key,{...pose,up})
   const draw=()=>paintCard(ui,pose,(w,h)=>{
     const face=up>=.5&&!!code
     card(ui,face?code:null,-w/2,-h/2,w,h,!face)
+    if(face&&winning){
+      const r=Math.min(w*.16,8)
+      ui.box(-w/2-1.3,-h/2-1.3,w+2.6,h+2.6,r+1,null,'#ffda56',w>26?3:2.1)
+      ui.box(-w/2+.8,-h/2+.8,w-1.6,h-1.6,r,null,'#b26014',.9)
+      if(w>=29)ui.icon('spark',w*.32,h*.38,Math.min(11,w*.26),'#ce8005')
+    }
     if(marked&&(face||marked==='covered')){
       ui.box(-w/2,-h/2,w,h,Math.min(8,w*.16),null,'#ffda64',2)
       if(w>=38){
@@ -46,7 +52,11 @@ function boardStep(ui,g,index){
   const gaps=Math.max(0,g.board.length-first-1)
   const flight=Math.min(460,window/(1+gaps*.34))
   const interval=gaps?(window-flight)/gaps:0
-  return cardStep(ui,key,begin+(index-first)*interval,flight)
+  // The river lands face down and rests for a beat before turning.
+  const t=cardStep(ui,key,begin+(index-first)*interval,flight)
+  if(index!==4||t===1)return t
+  // Fit the pause inside the existing flight so the pot can move on time.
+  return t<.49?t*.64/.49:t<.74?.64:.64+.36*(t-.74)/.26
 }
 
 export function boardReady(ui,g){
@@ -66,7 +76,9 @@ export function community(ui,g,index,target,card){
   const pose=t<1?path(ui.pokerDeck,target,t/.64,index%3-1):
     shift&&m.elapsed<190?slide(before,target,m.elapsed/190):target
   const up=unit((t-.64)/.36)
-  place(ui,key,pose,up,g.board[index],card)
+  const win=!!(ui.showdown?.mask&(1<<index))
+  if(win)pose.y-=Math.min(3,target.w*.08)
+  place(ui,key,pose,up,g.board[index],card,false,win)
 }
 
 export function pocket(ui,g,p,i,target,card,options={}){
@@ -118,5 +130,6 @@ export function pocket(ui,g,p,i,target,card,options={}){
     }
   }
   if(mine&&visible)up=Math.min(up,manual)
-  place(ui,key,pose,up,code,card,marked&&hidden?'covered':marked)
+  const win=ui.showdown?.id===p.id&&!!(ui.showdown.mask&(1<<(5+i)))
+  place(ui,key,pose,up,code,card,marked&&hidden?'covered':marked,win)
 }

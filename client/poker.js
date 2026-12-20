@@ -106,6 +106,22 @@ function chip(ui,x,y,r,color=gold){
   ctx.restore()
 }
 
+// Keep the amount legible even at the smallest seat size. Tiers indicate
+// the scale of the whole stack, not a pretend chip denomination.
+export function chipLayers(amount,blind){
+  return amount>0?Math.min(6,1+Math.floor(Math.log2(1+amount/Math.max(1,blind)))):0
+}
+
+function stackOf(ui,x,y,r,amount,blind,faded=false){
+  const layers=chipLayers(amount,blind)
+  if(!layers)return
+  const pitch=r*.37
+  for(let i=0;i<layers;i++){
+    const color=faded?'#aebebb':i===layers-1?gold:['#f47770','#54d8bb','#b49dff'][i%3]
+    chip(ui,x,y+(layers-1-i)*pitch,r,color)
+  }
+}
+
 function badge(ui,x,y,str,bg,fg){
   const w=clamp(10+[...str].reduce((n,c)=>n+(c.charCodeAt(0)>255?10:6.6),0),18,60)
   ui.box(x-w/2,y-7.5,w,15,8,bg,null)
@@ -137,7 +153,7 @@ function opponent(ui,g,s){
     ui.text(net(p)+' 分',x,bottom+32,12,p.won>p.total?gold:mutedSeat,800,'center',w)
   }else{
     const shift=String(p.stack).length*3.6
-    chip(ui,x-shift-2,bottom+32,5.5,faded?'#aebebb':gold)
+    stackOf(ui,x-shift-2,bottom+29,4.8,p.stack,g.bigBlind,faded)
     ui.text(p.stack,x+7,bottom+32,13,faded?mutedSeat:white,800,'center')
   }
   if(score!==null)ui.text(ended&&p.handName?p.handName:'累计 '+signed(score),x,bottom+47,10,mutedSeat,600,'center',w)
@@ -166,14 +182,22 @@ function board(ui,g,table,odds){
   stock(ui,card,x+spread,potY,clamp((center-ch/2-potY-2)*1.22,14,24))
   ui.cardDest={x,y:center}
   ui.potPoint={x:x-spread+5+ui.ox,y:potY+ui.oy}
-  for(let k=0;k<3;k++)chip(ui,x-spread+5,potY+4-k*3,8,k===1?'#ff836e':gold)
+  const r=clamp(h*.047,4.8,7.6)
+  stackOf(ui,x-spread+5,potY-r*.82,r,g.pot,g.bigBlind)
+  if(g.pot>=10*g.bigBlind&&spread>=60)stackOf(ui,x-spread-6,potY,r*.76,g.pot/6,g.bigBlind)
   text('底池 '+g.pot,x,potY,font,gold,900,'center',w-53,.25)
   for(let i=0;i<5;i++){
     const cx=start+(cw+gap)*i
     card(ui,null,cx,center-ch/2,cw,ch)
     if(i<g.board.length)community(ui,g,i,{x:cx+cw/2,y:center,w:cw,h:ch},card)
   }
-  if(odds){
+  if(ui.showdown){
+    const {name,handName,count,index,next}=ui.showdown
+    const length=Math.min(w+10,220)
+    box(x-length/2,labelY-10,length,20,10,'#fff2bc',null)
+    text(name+' · '+handName+(count>1?'  '+(index+1)+'/'+count+' ›':''),x,labelY,12,ink,850,'center',length-14)
+    if(count>1)ui.hit('切换获奖牌型',x-length/2,labelY-12,length,24,next)
+  }else if(odds){
     const width=Math.min(217,w+5)
     box(x-width/2,labelY-11,width,22,10,'#082f30',null)
     text(odds,x,labelY,12,gold,800,'center',width-7)
@@ -208,7 +232,7 @@ function hero(ui,g,me,local,refresh,a,room,y,h,inlineRaise,logToggle){
   const right=logToggle?x-48:x
   faceButton(ui,me,diameter/2+6,cy-12,diameter,a,!!g.legal,true)
   text(inlineRaise?'本轮总额 '+local.pokerRaise.amount:showName,left,cy-(short?19:26),15,ink,900,'left',right-left-4)
-  chip(ui,left+7,cy-(short?0:4),7.5)
+  stackOf(ui,left+7,cy-(short?2:8),6.3,me.stack,g.bigBlind)
   text(stack,left+20,cy-(short?0:4),14,ink,800,'left',right-left-22)
   text(details,left,cy+18,12,inlineRaise?wine:muted,inlineRaise?800:600,'left',right-left-2)
   if(logToggle){
@@ -375,6 +399,8 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const {width:w}=ui
   ui.handPos=ui.cardOrigin=ui.cardDest=ui.pokerDeck=null
   ui.pokerFlights=[]
+  ui.showdown=null
+  if(g.phase!=='ended')local.showdownIndex=0
   const me=g.players.find(p=>p.id===meId)
   const ended=g.phase==='ended'
   const acting=g.players.find(p=>p.id===g.turnId)
@@ -392,7 +418,9 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const clockSpace=clock?clockH+5:0
   const tableMin=minSurface(g.players.length-(me?1:0))
   const compact=maxHeight<550||clock&&maxHeight<615
-  const reserved=raising?(compact?103:165):ended?7:54
+  // Leave the next hand and report reachable even if a rebuy is offered.
+  const settlement=ui.offline?7:110+(room?.players?.some(p=>p.id===meId&&p.canRebuy)?76:0)
+  const reserved=raising?(compact?103:165):ended?settlement:54
   const toggle=()=>{local.pokerHistory=!local.pokerHistory;refresh()}
   const moveLog=clock&&raising&&maxHeight<29+tableMin+11+60+clockSpace+reserved-21
   let y
@@ -411,11 +439,19 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const inlineRaise=clock&&raising&&free-tableMin<66
   const available=free+(inlineRaise?21:0)
   const limit=clock?clamp(available-tableMin,60,138):138
-  const desired=me?Math.min(limit,clamp((available+11)*.27,91,138)):0
+  const desired=me?Math.min(limit,clamp((available+11)*.27,ended?72:91,138)):0
   const tableH=clamp(available-desired,tableMin,me?459:540)
   if(local.pokerHistory)y=history(ui,g,y,tableH)
   else{
     const table=arena(ui,g,meId,a,room,y,tableH,true)
+    const wins=ended&&boardReady(ui,g)?g.players.filter(p=>p.winningMask&&p.cards.length===2):[]
+    if(wins.length){
+      const count=wins.length,index=(local.showdownIndex||0)%count
+      const {id,name,handName,winningMask:mask}=wins[index]
+      ui.showdown={id,name,handName,mask,count,index,next:()=>{
+        local.showdownIndex=(index+1)%count;refresh()
+      }}
+    }
     board(ui,g,table,odds)
     for(const s of table.seats)opponent(ui,g,s)
     y=table.bottom
@@ -428,7 +464,7 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   if(g.legal)y=decision(ui,g,me,act,local,refresh,y+2,compact,inlineRaise)
   else if(!ended&&me){
     const label=me.folded?'已弃牌，等待本局结束':me.allIn?'已全下，等待摊牌':
-      '本局已投入 '+me.total+' 分'+(g.currentBet>me.bet?'   ·   跟注需 '+Math.min(me.stack,g.currentBet-me.bet)+' 分':'')
+      g.currentBet>me.bet?'当前跟注需 '+Math.min(me.stack,g.currentBet-me.bet)+' 筹码':'等待 '+(acting?.name||'其他玩家')+' 行动'
     ui.text(label,w/2,y+24,13,muted,600,'center',w-12)
     y+=45
   }

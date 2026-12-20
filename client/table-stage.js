@@ -50,13 +50,14 @@ export function stageChange(ui,s,prev,room,now,skip=false){
       const before=old.players.find(v=>v.id===p.id)
       const sum=p.total-before?.total
       if(sum>0&&Number.isSafeInteger(sum)){
-        add('bet',p.id,460,0,sum)
+        const shove=p.allIn&&!before?.allIn
+        add(shove?'shove':'bet',p.id,shove?610:460,0,sum)
         collected=true
       }
     }
     if(g.phase==='ended'){
       for(const [i,p] of g.winners.entries()){
-        if(p.amount>0)add('pot',p.id,630,(collected?365:0)+Math.min(180,45*i),p.amount)
+        if(p.amount>0)add('pot',p.id,630,((g.board?.length>old.board?.length)?840:collected?440:0)+Math.min(180,45*i),p.amount)
       }
     }
   }
@@ -89,12 +90,14 @@ function tokens(ui,point,e,t){
   if(!pile)return
   const {ctx,dot,line}=ui
   const pay=e.kind==='pot'
-  const count=Math.min(pay?8:6,Math.max(2,Math.ceil(Math.log2(1+e.amount)/2)))
+  const shove=e.kind==='shove'
+  const count=ui.lowFx?3:shove?11:Math.min(pay?8:6,Math.max(2,Math.ceil(Math.log2(1+e.amount)/2)))
   for(let i=0;i<count;i++){
     const {x,y,angle,lift,u}=tokenPose(pay?pile:point,pay?point:pile,t,i,count)
     if(!u||u===1)continue
     ctx.save()
-    ctx.translate(x,y)
+    const arc=4*u*(1-u)
+    ctx.translate(x+(shove?((i%3)-1)*15*arc:0),y+(shove?(i%4)*3*arc:0))
     ctx.globalAlpha*=Math.min(1,u*8,(1-u)*8)
     dot(1,3+lift*.34,6,'#08182b4f')
     ctx.scale(1,1-.44*Math.sin(Math.PI*u))
@@ -161,7 +164,7 @@ export function drawStage(ui,s,now){
     const p=ui.seats.get(e.id)
     if(!p||p.y<top||p.y>bottom||now<e.at)continue
     const t=(now-e.at)/(e.until-e.at)
-    if(e.kind==='bet'||e.kind==='pot')tokens(ui,p,e,t)
+    if(e.kind==='bet'||e.kind==='shove'||e.kind==='pot')tokens(ui,p,e,t)
     else ribbon(ui,p,e,t)
   }
   ctx.restore()

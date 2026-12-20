@@ -1,3 +1,4 @@
+import { springEffect, trickEffect } from './fx-ddz.js'
 import { classify, beats } from '../server/games/ddz-combo.js'
 import { ink, yellow, white } from './draw.js'
 import { dealAt, path, slide, paintCard, selectionLift } from './physical.js'
@@ -288,7 +289,7 @@ function kitty(ui, g, y, d) {
 function portrait(ui, p, x, y, r, active, landlord, a) {
   const { dot, avatar, ctx:c, hit } = ui
   dot(x,y,r + 3,active ? yellow : paper,ink,1.5)
-  avatar(p.avatar,x,y,2*r)
+  avatar(p.avatar,x,y,2*r,undefined,p.id)
   if (active) {
     c.beginPath()
     const ratio=ui.clock?.ratio??Math.min(1,active/45)
@@ -339,8 +340,10 @@ function opponent(ui, p, side, d, g, a, room, seconds, me) {
     const r=3+6*ui.tween
     box(remainingX-13-r,remainingY-11-r,27+2*r,21+2*r,6+r,null,ally?mint:gold,3*(1-ui.tween))
   }
-  box(remainingX-13,remainingY-11,27,21,5,alert ? ally?mint:'#ff835f' : paper,ink,1.3)
-  text(count,remainingX+1,remainingY-1,14,ink,900,'center')
+  const lastCard=alert&&count===1
+  const fill=lastCard?'#b42142':alert?ally?mint:'#ffab6b':paper
+  box(remainingX-13,remainingY-11,27,21,5,fill,lastCard?'#ffde7d':ink,lastCard?2:1.3)
+  text(lastCard?'1 !':count,remainingX+1,remainingY-1,14,lastCard?white:ink,900,'center')
   const off = profile?.online === false
   const bid = g.phase==='bid' && p.bid!=null
   const label = off ? '离线' : active ? seconds+'s' : bid ? (p.bid ? p.bid+' 分' : '不叫') : p.last?.label
@@ -373,7 +376,16 @@ function self(ui, p, d, g, a, room, seconds, local, refresh) {
   const score = signed(person(room,p.id)?.score || 0)
   const caption = '本房 '+score+(maxName>66+score.length*10?' 分':'')
   numeric(ui,caption,nameX,y+10,16,gold,'left',maxName)
-  if (!wide || w>730) text(received(ui,g,p)+' 张',w-60,y,14,paper,800,'right')
+  if(!wide||w>730){
+    const count=received(ui,g,p)
+    const solo=count===1&&!ui.motion?.deal
+    const center=wide?w-83:w-91
+    if(solo){
+      const width=wide?44:66
+      box(center-width/2,y-11,width,22,11,'#ac2242',gold,1.4)
+      text(wide?'1 张 !':'最后 1 张',center,y,12,white,800,'center')
+    }else text(count+' 张',w-60,y,14,paper,800,'right')
+  }
   const ex = w - 29
   box(ex-18,y-17,36,34,12,'#08473f','#67baa2',1.2)
   c.beginPath()
@@ -439,7 +451,7 @@ function spotlight(ui, p, x, y, hat, a) {
     icon('spark',side*49,side*8,side>0?23:15,gold)
     dot(side*43,side*-18,2,gold)
   }
-  avatar(p.avatar,0,-7,69)
+  avatar(p.avatar,0,-7,69,undefined,p.id)
   if(hat)crown(ui,0,-41,37,yellow)
   for(const n of [-1,0,1]) {
     c.save()
@@ -465,53 +477,6 @@ export function replyStatus(combo, lead) {
 }
 
 // Keep every streak behind the played cards and inside the public layout.
-function impact(ui,mid,cy,width,height,lane,room,rocket){
-  if(ui.reducedMotion || !ui.feedback?.boom || !(ui.tween<1))return
-  const t=ui.tween
-  const {ctx,line,dot}=ui
-  const radius=.65+Math.sin(t*Math.PI*.6)*.36
-  const rx=Math.min(lane/2-5,width/2+48)*radius
-  const ry=Math.min(room/2-4,height/2+28)*radius
-  if(rx<=0||ry<=0)return
-  ctx.save()
-  ctx.globalAlpha=1-t*t
-  if(rocket){
-    // Two boosters rise along the sides of the actual trick. The centre
-    // of the lane stays clear so ranks remain visible all the way up.
-    for(const sign of [-1,1]){
-      ctx.save()
-      ctx.translate(mid+sign*rx,cy+ry*(1-2*t))
-      ctx.rotate(sign*.19)
-      const k=Math.min(1,ry/35)
-      ctx.scale(k,k)
-      line([-5,9,0,19+4*Math.sin(25*t),5,9],ink,1.4,gold)
-      line([-6,0,-11,9,-4,7,4,7,11,9,6,0],ink,1.3,'#fc8461')
-      line([-6,2,-5,-7,0,-14,5,-7,6,2,4,9,-4,9,-6,2],ink,1.6,paper)
-      dot(0,-2,3.4,'#64d9fa',ink,1.3)
-      ctx.restore()
-    }
-  }else{
-    ctx.beginPath()
-    for(let i=0;i<24;i++){
-      const a=i*Math.PI/12,amp=i%2?.67:1.13
-      const x=mid+rx*amp*Math.cos(a),y=cy+ry*amp*Math.sin(a)
-      if(!i)ctx.moveTo(x,y)
-      else ctx.lineTo(x,y)
-    }
-    ctx.closePath();ctx.fillStyle='#f87246';ctx.fill()
-    ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke()
-  }
-  for(let i=0;i<18;i++){
-    const angle=i*Math.PI/9
-    const x=Math.cos(angle)*rx,y=Math.sin(angle)*ry
-    const fill=i%2?gold:'#ff855a'
-    const m=.55+.3*t
-    line([mid+x*m,cy+y*m,mid+x*.92,cy+y*.92],fill,i%3?2:4)
-    dot(mid+x,cy+y,2.3,fill)
-  }
-  ctx.restore()
-}
-
 function tableau(ui,g,d,meId,selected,combo,a) {
   const { text, width:w, icon } = ui
   const { wide,centerTop:top,centerEnd:end,oppW } = d
@@ -568,12 +533,13 @@ function tableau(ui,g,d,meId,selected,combo,a) {
   const x = mid-width/2+sidebar/2
   const y = ty-(high+(sidebar?0:23))/2
   const bomb=lead.type==='bomb'||lead.type==='rocket'
-  if(bomb)impact(ui,mid,ty,width,high,lane,free,lead.type==='rocket')
+  const shake=trickEffect(ui,g,mid,top,lane,free,high)
   const moving=ui.motion?.old&&g.lastAction?.cards?.length&&g.lastAction.id===lead.id
   lead.cards.forEach((value,i)=>{
-    const to={x:x+gap*i+cw/2,y:y+high/2,w:cw,h:high}
+    const jolt=shake*(i%2?-.7:1)
+    const to={x:x+gap*i+cw/2+jolt,y:y+high/2+Math.abs(jolt),w:cw,h:high}
     const t=moving?cx((ui.motion.elapsed-i*Math.min(22,135/n))/340,0,1):1
-    if(t===1)return card(ui,value,x+gap*i,y,cw,high,gap)
+    if(t===1)return card(ui,value,to.x-cw/2,to.y-high/2,cw,high,gap)
     // Keep a combination together, but launch every card from its own slot.
     const mine=lead.id===meId
     const slot=mine&&ui.motion.oldSlots.get(value.id)
@@ -592,7 +558,7 @@ function tableau(ui,g,d,meId,selected,combo,a) {
     text(status||lead.label,tx,ty+7,12,gold,700,'center',sidebar-4)
   }else if(free>=188){
     const sy = ty+high/2+17
-    ui.avatar(from.avatar,mid-58,sy,32)
+    ui.avatar(from.avatar,mid-58,sy,32,undefined,from.id)
     ui.hit('招呼 '+from.name,mid-78,sy-20,40,40,()=>a.react(from.id))
     text(source,mid-35,sy,15,paper,800,'left',140)
     if(status)text(status,mid,sy+30,14,gold,800,'center',lane)
@@ -908,6 +874,7 @@ function result(ui,g,meId,room,a,local,refresh) {
   const cxTitle = wide ? w*(bots ? .22 : .28) : w/2
   const ty = head*(wide ? .58 : .4)
   box(left,5,end-left,head-4,13,dark,ink,1.5)
+  springEffect(ui,g,left,5,end-left,head-4)
   const offset = (g.spring ? 4.2 : 2.6)*font
   crown(ui,cxTitle-offset,ty,21,yellow)
   icon('spark',cxTitle+offset,ty,19,gold)

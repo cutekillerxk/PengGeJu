@@ -178,8 +178,13 @@ function lobby(ui,s,a,info,host,me,y){
     const cx=compact?x+cell/2:x+28,cy=top+(compact?25:32)
     const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
     box(x,top,cell,rowH-8,15,mine?'#fff3c8':p.online?white:'#eeedea',mine?'#edb741':'#e8e3d9',1.4)
-    ui.avatar(p.avatar,cx,cy,compact?36:40)
+    ui.avatar(p.avatar,cx,cy,compact?36:40,undefined,p.id)
     ui.seat(p.id,cx,cy,20)
+    if(!p.bot){
+      const r=compact?14:16
+      ui.dot(cx+r,cy+r,6.5,p.online?p.ready?'#16785b':'#f8b735':'#9693a1',white,1.7)
+      if(p.ready&&p.online)ui.icon('check',cx+r,cy+r,8,white)
+    }
     const pos=compact?'center':'left',left=compact?cx:x+53,avail=compact?cell-6:cell-59
     text(p.name+(mine?' · 我':''),left,top+(compact?55:21),compact?13:14,ink,800,pos,avail)
     const score=ENABLE_POKER&&p.chips!=null?' · '+p.chips:p.played?' · '+(p.score>0?'+':'')+p.score:''

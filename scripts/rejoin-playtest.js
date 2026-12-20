@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { PNG } from 'pngjs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { launchPlaytest, markGuideRead } from './open-lobby.js'
 
@@ -6,6 +7,19 @@ import { launchPlaytest, markGuideRead } from './open-lobby.js'
 const { url: base, browser, close } = await launchPlaytest()
 const errors = []
 const device = { viewport: { width: 390, height: 844 }, hasTouch: true }
+
+// Rasterization of a curved card edge may vary by one RGB level. Compare
+// decoded pixels and also check every frame for a face before manual reveal.
+function sameHand(first, second) {
+  const a=PNG.sync.read(first), b=PNG.sync.read(second)
+  if(a.width!==b.width||a.height!==b.height)return false
+  let drift=0
+  for(let i=0;i<a.data.length;i++){
+    const delta=Math.abs(a.data[i]-b.data[i])
+    if(delta>1||(drift+=delta)>32)return false
+  }
+  return true
+}
 
 async function until(check, message) {
   const limit = Date.now() + 6000
@@ -20,6 +34,20 @@ async function open(context, { name, avatar, code }) {
   const page = await context.newPage()
   page.setDefaultTimeout(6000)
   const user = { page, sent: [] }
+  // Count the two large rank labels in this phone's hand rectangle without
+  // retaining their values. Even a one-frame disclosure fails the test.
+  await page.addInitScript(()=>{
+    window.drawnRanks=0
+    const proto=CanvasRenderingContext2D.prototype,write=proto.fillText
+    proto.fillText=function(value,x,y,...args){
+      if(/^(?:[2-9AJQK]|10)$/.test(value)){
+        const p=this.getTransform().transformPoint({x,y})
+        if(p.x>this.canvas.width*.52&&p.y>this.canvas.height*.65&&p.y<this.canvas.height*.83)
+          window.drawnRanks++
+      }
+      return write.call(this,value,x,y,...args)
+    }
+  })
   const button = label => page.getByRole('button', { name: label, exact: true })
   user.tap = label => button(label).tap()
   user.hand = async label => {
@@ -82,9 +110,9 @@ try {
   const visible = await old.hand('盖住手牌')
   await old.tap('盖住手牌')
   const covered = await old.hand('查看手牌')
-  assert.ok(!covered.equals(visible), '盖牌和明牌画面相同')
+  assert.ok(!sameHand(covered,visible), '盖牌和明牌画面相同')
   await old.tap('查看手牌')
-  assert.ok(visible.equals(await old.hand('盖住手牌')), '断开前需要处于翻开状态')
+  assert.ok(sameHand(visible,await old.hand('盖住手牌')), '断开前需要处于翻开状态')
 
   // Close the tab entirely, retaining only the normal account storage in this
   // browser context. No saved tab token is supplied to the reopened page.
@@ -102,9 +130,11 @@ try {
   assert.deepEqual(back.room.game, before)
   await until(() => other.room.players.some(p => p.id === id && p.online), '原座位未恢复在线')
   assert.deepEqual(cards(other.room.game), [])
-  assert.ok(covered.equals(await back.hand('查看手牌')), '回桌时应直接显示已盖好的手牌')
+  assert.ok(sameHand(covered,await back.hand('查看手牌')), '回桌时应直接显示已盖好的手牌')
+  assert.equal(await back.page.evaluate(()=>window.drawnRanks),0,'回桌后主动翻开前不能绘制牌面')
   await back.tap('查看手牌')
-  assert.ok(visible.equals(await back.hand('盖住手牌')), '翻开的两张牌与断线前不同')
+  assert.ok(sameHand(visible,await back.hand('盖住手牌')), '翻开的两张牌与断线前不同')
+  assert.ok(await back.page.evaluate(()=>window.drawnRanks>=2),'翻开后必须绘制两张牌的点数')
   await back.tap('跟注 ' + before.legal.call)
   await until(() => other.room.game.turnId === other.session.id, '未成功跟注')
   await other.tap('过牌')

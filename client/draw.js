@@ -1,3 +1,6 @@
+import {characterPose} from './characters.js'
+import {portrait} from './character-art.js'
+
 export const ink='#151933', yellow='#ffce42', muted='#626479', white='#ffffff'
 export function painter(ctx,images) {
   // Render ellipses using basic arcs on older Canvas2D implementations.
@@ -140,63 +143,8 @@ export function painter(ctx,images) {
     }
     ctx.restore()
   }
-  function avatar(index,x,y,size,mood){
-    const face=['#fffaf0','#f7a64b','#31374f','#fdf7ed','#ffb7bc','#fff9ed','#fff2d2','#ffc263'][index]
-    const bg=['#ffcf41','#93dfcd','#cca6ff','#8bd6fb','#fff090','#ff957e','#abedb7','#ffc6df'][index]
-    ctx.save();ctx.translate(x,y);ctx.scale(size/48,size/48)
-    dot(0,0,23,bg,ink,2)
-    ctx.clip()
-    const rabbit=index===3||index===5
-    for(const s of [-1,1]){
-      if (rabbit){
-        box(s*8-4.5,-21,9,22,5,face,ink,1.6)
-        box(s*8-1.5,-17,3,13,1.5,'#f3a2a0',null)
-      }else if(index===0||index===2||index===7){
-        line([s*15,1,s*14,-15,s*4,-8],ink,1.8,face)
-        line([s*12,-3,s*12,-11,s*6,-6],null,0,'#ffaeaa')
-      }else dot(s*12,-6,6.5,index===1?'#ad592e':face,ink,1.6)
-    }
-    box(-16,-9,32,30,14,face,ink,1.7)
-    box(-14,-8,28,12,6,face,null)
-    const dark=index===2?'#ffe669':ink
-    if(index===7)for(let j=-1;j<=1;j++)line([j*6,-7,j*5,j===0?-2:-4],'#d66b27',2.8)
-    if(index===6||index===1)box(-7,3,14,11,6,'#fffbed',null)
-    if(index===3)box(-2,-19,4,13,2,bg,null)
-    if(index===4){
-      box(-7,4,14,9,5,'#ff888f',ink,1.2)
-      for(const s of [-1,1])dot(s*2.6,8.5,1.2,ink)
-    }
-    for(const s of [-1,1]){
-      if(mood==='flower'){
-        const cx=s*7
-        dot(cx-1.75,1,2.6,'#ff4367');dot(cx+1.75,1,2.6,'#ff4367')
-        line([cx-4.2,2,cx,6.6,cx+4.2,2],null,0,'#ff4367')
-      }else if(mood==='coin'){
-        icon('spark',s*7,2,12,'#ee9710')
-      }else if(mood==='tomato'||mood==='egg'){
-        line([s*10,-1,s*4,2,s*10,5],dark,2.4)
-      }else if(mood==='toast'||mood==='highfive'){
-        line([s*7-3,3,s*7,.5,s*7+3,3],dark,2.3)
-      }else if(index===5){
-        box(s*7-6,-3,12,10,4,ink,null)
-        line([s*7-2,3,s*7+1,-1],white,1.7)
-      }else if(index===0||index===1||index===7&&s>0){
-        line([s*7-2.7,3,s*7,1,s*7+2.7,3],dark,1.8)
-      }else{
-        dot(s*7,2,2.7,dark)
-        dot(s*7-.5,1,.8,index===2?ink:white)
-      }
-      dot(s*11,7,2.3,index===2?'#c77788':'#ff908b')
-      if(index===0||index===7)line([s*14,6,s*19,5],ink,1.4)
-    }
-    if(index===5&&!mood)line([-5,1,5,1],ink,2)
-    if(index===1||index===6)dot(0,6,2.2,ink)
-    if(mood==='tomato'||mood==='egg'){
-      if(index!==4)dot(0,10,2.5,ink)
-    }else if(index===0||index===7){
-      line([-4,7,4,7,2,12,-2,12],ink,1.6,'#f47d82')
-    }else if(index!==4)line([-3,8,0,10,3,8],dark,1.6)
-    ctx.restore();dot(x,y,size*23/48,null,ink,Math.max(1.6,size/24))
+  function avatar(index,x,y,size,mood,id){
+    portrait(ui,index,x,y,size,characterPose(ui,id,mood))
   }
   function logo(x,y,size){
     ctx.save();ctx.translate(x,y);ctx.scale(size/48,size/48)

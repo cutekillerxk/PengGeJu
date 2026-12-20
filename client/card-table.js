@@ -42,7 +42,7 @@ export function faceButton(ui,p,x,y,d,a,active=false,light=false){
     ui.dot(x,y+1.5,r+1.5,'#15193322')
     ui.dot(x,y,r+1.4,light?'#fafff5':'#ffffffbb')
   }
-  ui.avatar(p.avatar,x,y,d+(ui.hot===label?2:0))
+  ui.avatar(p.avatar,x,y,d+(ui.hot===label?2:0),undefined,p.id)
   ui.seat?.(p.id,x,y,r)
   if(a?.react){
     const hit=Math.max(36,d+5)
@@ -65,7 +65,9 @@ export function status(ui,g,me,headline,event,history) {
   const title=me||ended?headline:'观战 · '+headline
   const pulse=active||g.canCatch
   if(pulse){
-    box(2,y-11,5,22,3,yellow,null)
+    const hot=ui.clock?.hot
+    box(2,y-13,Math.min(w-right-6,23+[...title].length*(compact?17:19)),27,10,hot?'#ffdfda':'#fff0b8',null)
+    box(2,y-10,5,20,3,hot?danger:'#f6b51d',null)
   }
   text(title,pulse?14:3,y,compact?17:19,ink,900,'left',w-right-(pulse?16:5),.35)
   if(showTime){
@@ -87,7 +89,8 @@ export function status(ui,g,me,headline,event,history) {
   if(line)text(line,3,cy+(1-ease(ui))*3,13,muted,600,'left',w-(history?79:5))
   if(history){
     const label=history.open?'收起记录':'展开记录'
-    text(label,w-3,cy,12,sea,700,'right')
+    box(w-66,cy-10,64,21,10,history.open?'#b5f1de':'#dff3eb',null)
+    text(label,w-34,cy,12,sea,700,'center')
     ui.hit(label,w-72,cy-11,72,26,history.toggle)
   }
   return cy+(compact?15:20)
