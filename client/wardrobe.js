@@ -1,5 +1,7 @@
 import { appearance, appearances } from '../server/look-catalog.js'
 import { ink, muted, white, yellow } from './draw.js'
+import { currentTheme } from './theme.js'
+import { banner, installTheme } from './theme-art.js'
 
 const headers = {frame:'头像框', theme:'桌面主题', back:'卡背', fx:'胜利特效'}
 const green = '#096755'
@@ -8,7 +10,9 @@ export function prepareLook(ui,s) {
   const look = s.account?.growth?.look
   ui.backColor = appearance('back',look?.back).color
   ui.fx = appearance('fx',look?.fx).id
-  return appearance('theme',look?.theme)
+  const theme=currentTheme(s)
+  installTheme(ui,theme)
+  return theme
 }
 
 export function paintFrame(ui,x,y,r,frame) {
@@ -46,9 +50,7 @@ function emblem(ui,slot,item,x,y,avatar) {
     ui.avatar(avatar,x,y,26)
     paintFrame(ui,x,y,13,item.id)
   } else if (slot==='theme') {
-    box(x-18,y-11,36,23,5,item.paper,ink,1.35)
-    for (const dx of [-11,0,11]) for (const dy of [-5,5]) dot(x+dx,y+dy,2,item.dots)
-    dot(x,y,5,'#ffe45e',ink,1)
+    banner(ui,item,x-30,y-14,60,28)
   } else if (slot==='back') {
     box(x-13,y-13,18,25,4,white,ink,1.4)
     box(x-7,y-12,19,26,4,item.color||'#674ca6',ink,1.4)
@@ -123,7 +125,7 @@ export function growthPanel(ui,s,a,w) {
   const {badges,level,look}=growth
   const {text,box,hit,icon}=ui
   const history=growth.gatherings || []
-  const height = [560,219+badges.length*63,637,Math.max(355,225+history.length*86)][tab]
+  const height = [560,219+badges.length*63,719,Math.max(355,225+history.length*86)][tab]
   const wear=(slot,id)=>()=>{
     if (!s.online) return a.toast('正在恢复连接，请稍后再试')
     if (look[slot]!==id) a.profile({look:{[slot]:id}})
@@ -166,12 +168,14 @@ export function growthPanel(ui,s,a,w) {
     if (tab===2) {
       text('头像框同桌可见，其他外观仅自己可见',w/2,123,12,muted,600,'center',w-38)
       for (const [i,slot] of Object.keys(headers).entries()) {
-        const y=148+i*109
-        text(headers[slot],20,y,14,ink,800)
+        const top=148+i*109+(i>1?82:0)
+        text(headers[slot],20,top,14,ink,800)
         const items=appearances[slot]
-        const width=(w-36-(items.length-1)*6)/items.length
+        const cols=slot==='theme'?3:items.length
+        const width=(w-36-(cols-1)*6)/cols
         for (const [j,item] of items.entries()) {
-          const x=18+j*(width+6),active=item.id===look[slot],locked=item.level>level
+          const x=18+j%cols*(width+6),y=top+Math.floor(j/cols)*82
+          const active=item.id===look[slot],locked=item.level>level
           const label=headers[slot]+item.label
           box(x,y+17,width,75,12,active?'#ffe48e':locked?'#eeece6':white,active?ink:'#dad7ce',active?1.8:1)
           emblem(ui,slot,item,x+width/2,y+39,s.account.avatar)

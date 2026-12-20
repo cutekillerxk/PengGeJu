@@ -83,17 +83,19 @@ export function face(ui,card,x,y,w,h,state='normal') {
 export function pile(ui,x,y,w,h,count) {
   const {box,line,dot,text}=ui
   for(let i=2;i>=0;i--)box(x-2.2*i,y+2*i,w,h,9,'#fffdfd','#655d943b',1.3)
-  box(x+2,y+2,w-4,h-4,8,ui.backColor||gradient(ui,y,h,'#9480f7','#5c4dda'),null)
-  box(x+5,y+5,w-10,h-10,6,null,'#ffffff7f',1.2)
   const cx=x+w*.5, cy=y+h*.39
-  ui.ctx.save()
-  ui.ctx.translate(cx,cy)
-  ui.ctx.scale(w/60,w/60)
-  ui.ctx.translate(-cx,-cy)
-  line([cx+1,cy-17,cx-13,cy+3,cx-2,cy+3,cx-4,cy+17,cx+13,cy-4,cx+3,cy-4],ink,2,yellow)
-  dot(cx-16,cy-12,2,white)
-  dot(cx+15,cy+10,1.6,white)
-  ui.ctx.restore()
+  if(!ui.themeBack?.(x,y,w,h,8)){
+    box(x+2,y+2,w-4,h-4,8,ui.backColor||gradient(ui,y,h,'#9480f7','#5c4dda'),null)
+    box(x+5,y+5,w-10,h-10,6,null,'#ffffff7f',1.2)
+    ui.ctx.save()
+    ui.ctx.translate(cx,cy)
+    ui.ctx.scale(w/60,w/60)
+    ui.ctx.translate(-cx,-cy)
+    line([cx+1,cy-17,cx-13,cy+3,cx-2,cy+3,cx-4,cy+17,cx+13,cy-4,cx+3,cy-4],ink,2,yellow)
+    dot(cx-16,cy-12,2,white)
+    dot(cx+15,cy+10,1.6,white)
+    ui.ctx.restore()
+  }
   if(count!=null){
     box(x+7,y+h-24,w-14,17,9,'#353062',null)
     text(count+' 张',cx,y+h-15.5,w<48?10:11,white,800,'center',w-14)

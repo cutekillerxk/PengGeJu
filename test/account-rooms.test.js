@@ -147,6 +147,61 @@ test('成长外观仅账号本人可管理，伪造等级和称号无效，进�
   assert.match((await host.take('error')).message,/退出房间/)
 })
 
+test('房间内非房主也能切换自己的已解锁主题，其他玩家的外观与资料不受影响', async t => {
+  const { login, connect } = await fixture(t)
+  const host = await login('主持')
+  const { code } = await createSpyRoom(host)
+  const guest = await login('青杏')
+  guest.send({ type: 'updateProfile', look: { title: 'debut', frame: 'leaf' } })
+  const prior = (await guest.take('account')).account.growth.look
+  guest.send({ type: 'join', code })
+  await guest.take('session')
+  const lobby = await guest.state()
+  for (const theme of ['night', '', 'arcade']) {
+    guest.send({ type: 'updateProfile', uid: host.uid, look: { theme } })
+    const { account, token } = await guest.take('account')
+    assert.equal(token, undefined)
+    assert.equal(account.uid, guest.uid)
+    assert.deepEqual(account.growth.look, { ...prior, theme })
+  }
+  host.send({ type: 'getAccount' })
+  const owner = (await host.take('account')).account
+  assert.equal(owner.uid, host.uid)
+  assert.equal(owner.growth.look.theme, '')
+  guest.send({ type: 'ready', ready: true, settingsVersion: lobby.settingsVersion })
+  const visible = await host.state(r => r.players[1]?.ready)
+  assert.equal(visible.settingsVersion, lobby.settingsVersion)
+  assert.deepEqual(visible.players[1].flair, { title: '初来乍到', frame: 'leaf' })
+  assert.ok(!('theme' in visible.players[1]) && !('growth' in visible.players[1]))
+  const phone = await connect()
+  phone.send({ type: 'account', token: guest.credential })
+  assert.equal((await phone.take('account')).account.growth.look.theme, 'arcade')
+})
+
+test('对局中仅允许单独更新个人主题，拒绝锁定主题和夹带的昵称、头像或其他装扮', async t => {
+  const { start } = await fixture(t)
+  const [host, guest] = await start('poker', 2)
+  guest.send({ type: 'updateProfile', look: { theme: 'night' } })
+  const saved = (await guest.take('account')).account
+  assert.equal(saved.growth.look.theme, 'night')
+  for (const patch of [
+    { name: '改名' }, { avatar: 3 }, { look: { frame: 'leaf' } },
+    { look: { theme: 'sea', frame: 'leaf' } }, { look: { theme: 'sea', title: 'debut' } },
+    { look: { theme: 'sea', back: '' } }, { look: { theme: 'sea', fx: '' } },
+    { name: '改名', look: { theme: 'sea' } }, { avatar: 3, look: { theme: 'sea' } },
+    { look: { theme: 'lilac' } }, { look: { theme: 'unknown' } }, { look: { theme: 42 } },
+  ]) {
+    guest.send({ type: 'updateProfile', ...patch })
+    assert.match((await guest.take('error')).message, /退出房间|解锁/)
+  }
+  guest.send({ type: 'getAccount' })
+  assert.deepEqual((await guest.take('account')).account, saved)
+  host.act({ type: 'fold' })
+  const ended = await host.state(r => r.game.phase === 'ended')
+  assert.equal(ended.players[1].name, saved.name)
+  assert.equal(ended.players[1].avatar, saved.avatar)
+})
+
 async function createSpyRoom(client) {
   client.send({ type: 'create', gameId: 'spy' })
   const session = await client.take('session')

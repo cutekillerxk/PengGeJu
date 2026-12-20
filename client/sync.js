@@ -1,3 +1,4 @@
+import {selectionLift} from './physical.js'
 import {ink,yellow,muted,white} from './draw.js'
 import {defaults,readQuestions,rounds} from '../server/games/sync-settings.js'
 
@@ -104,7 +105,8 @@ function title(ui,g,step,local){
   }
   const {lines}=local.title
   const h=60+lines.length*25
-  box(4,44,w-11,h,20,reveal?'#ffde7e':answer?'#ffc9d8':'#c8baff',ink,2.3,3)
+  if(!reveal&&ui.surface?.id&&ui.themeCloth)ui.themeCloth(4,44,w-11,h,20)
+  else box(4,44,w-11,h,20,reveal?'#ffde7e':answer?'#ffc9d8':'#c8baff',ink,2.3,3)
   icon('spark',24,68,16,white)
   text(step,38,68,13,ink,800,'left',w-62)
   lines.forEach((row,i)=>text(row,20,99+i*25,size,ink,900,'left',w-42,.25))
@@ -148,7 +150,8 @@ function options(ui,g,local,step,refresh,y){
     const x=4+(i%cols)*cw,top=y+row*Math.floor(i/cols)
     const selected=local.pick===i
     const label=(g.phase==='answer'?'选择 ':'预测 ')+letter(i)+' '+value
-    const cy=top+(row-10)/2+(ui.down===label?2:0)
+    const press=ui.down===label?2:0
+    const cy=top+(row-10)/2+press-selectionLift(ui,local,i,selected?3:0)
     box(x,cy-(row-10)/2,cw-10,row-10,13,selected?'#ffec9e':white,selected?ink:'#c9c4bc',selected?2.5:1.6,selected?2:0)
     if(named)avatar(g.players[i].avatar,x+21,cy,28)
     else{

@@ -1,4 +1,5 @@
-import {dealAt,paintCard,path} from './physical.js'
+import {paintCard,path,slide} from './physical.js'
+import {cardStep,POCKET_FLIGHT} from './card-motion.js'
 
 const unit=t=>Math.max(0,Math.min(1,t))
 const moving=ui=>ui.reducedMotion?null:ui.motion
@@ -36,7 +37,8 @@ function boardStep(ui,g,index){
   const m=moving(ui)
   if(!m)return 1
   const first=m.deal?0:m.old?.board?.length??g.board.length
-  if(index<first)return 1
+  const key='board:'+index
+  if(index<first)return cardStep(ui,key)
   // An all-in can deliver all five cards at once. Deal them individually
   // even when the server has already settled the outcome.
   const begin=m.deal?m.duration*.44:0
@@ -44,7 +46,7 @@ function boardStep(ui,g,index){
   const gaps=Math.max(0,g.board.length-first-1)
   const flight=Math.min(460,window/(1+gaps*.34))
   const interval=gaps?(window-flight)/gaps:0
-  return unit((m.elapsed-begin-(index-first)*interval)/flight)
+  return cardStep(ui,key,begin+(index-first)*interval,flight)
 }
 
 export function boardReady(ui,g){
@@ -60,11 +62,10 @@ export function community(ui,g,index,target,card){
   }
   const m=moving(ui)
   const before=m?.oldSlots?.get(key)
-  const resume=before&&!m.deal&&before.up<1
-  const elapsed=resume?m.elapsed-(before.waiting?index*40:0):0
-  const pose=t<1?path(ui.pokerDeck,target,t/.64):
-    before&&!m.deal?path(before,target,Math.max(0,resume?elapsed:m.elapsed)/190):target
-  const up=t<1?unit((t-.64)/.36):resume?Math.max(before.up,unit((elapsed-175)/150)):1
+  const shift=before&&!m.deal&&!m.tracks?.has(key)
+  const pose=t<1?path(ui.pokerDeck,target,t/.64,index%3-1):
+    shift&&m.elapsed<190?slide(before,target,m.elapsed/190):target
+  const up=unit((t-.64)/.36)
   place(ui,key,pose,up,g.board[index],card)
 }
 
@@ -89,7 +90,7 @@ export function pocket(ui,g,p,i,target,card,options={}){
     place(ui,key,pose,up,code,card)
     return
   }
-  const deal=m?.deal?dealAt(ui,p.id,i):1
+  const deal=cardStep(ui,key,m?.starts?.get(p.id)?.[i],m?.flight)
   if(deal===0||(deal<1&&!ui.pokerDeck)){
     if(ui.pokerDeck)ui.slots?.set(key,{...ui.pokerDeck,up:0,waiting:true})
     return
@@ -97,16 +98,20 @@ export function pocket(ui,g,p,i,target,card,options={}){
   const visible=!!code&&!hidden
   let pose=target,up=visible?1:0
   if(deal<1&&ui.pokerDeck){
-    pose=path(ui.pokerDeck,target,deal/.68)
-    up=visible?unit((deal-.68)/.32):0
-  }else if(m&&!m.deal&&old){
+    pose=path(ui.pokerDeck,target,deal/POCKET_FLIGHT,i?1:-1)
+    up=visible?unit((deal-POCKET_FLIGHT)/(1-POCKET_FLIGHT)):0
+  }else if(m&&!m.deal&&old&&!m.tracks?.has(key)){
     const incomplete=before?.waiting||before?.lift>0&&before.up===0
     const reveal=visible&&(!mine||incomplete)&&(!before||before.up<1)
     const delay=reveal?i*95:0
     const elapsed=m.elapsed-delay
     const source=before||ui.pokerDeck
-    if(source)pose=path(source,target,elapsed/(before?250:340))
-    if(reveal)up=Math.max(before?.up??0,unit((elapsed-(incomplete?250:before?55:245))/240))
+    if(source)pose=before&&!incomplete?slide(source,target,elapsed/250):path(source,target,elapsed/340)
+    if(reveal){
+      const start=before?.up??0
+      const wait=start?0:incomplete?250:before?55:245
+      up=unit(start+Math.max(0,elapsed-wait)/240)
+    }
     if(mine&&marked&&!old.shownCard&&visible){
       const lift=Math.sin(unit(m.elapsed/420)*Math.PI)
       pose={...pose,y:pose.y-7*lift,lift}

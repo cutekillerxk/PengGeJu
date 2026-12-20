@@ -80,7 +80,10 @@ export function createRoomSessions({ rooms, accounts, createRoom, joinRoom, onHo
     } else {
       requireValid(uid, '账号未登录，请刷新重试')
       if (type === 'updateProfile') {
-        requireValid(!session, '请先退出房间再修改资料')
+        // A personal table theme changes no seat identity or public outfit.
+        const themeOnly = request.look && typeof request.look === 'object' &&
+          Object.keys(request.look).length === 1 && typeof request.look.theme === 'string'
+        requireValid(!session || themeOnly, '请先退出房间再修改资料')
         if (request.look !== undefined) {
           requireValid(request.name === undefined && request.avatar === undefined &&
             accounts.equip(uid,request.look), '请先解锁该装扮或称号')

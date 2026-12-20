@@ -1,5 +1,6 @@
 import {ink, muted, white, yellow} from './draw.js'
 import {cardMotion} from './uno-physical.js'
+import {grab,carriedPose} from './hand-drag.js'
 import {selectionLift} from './physical.js'
 import {cardName, colorName, colors, faceName, pile, swatch} from './uno-cards.js'
 import {arena,clamp,cumulative,danger,faceButton,gold,key,minSurface,mint,paper,rose,sea,signed,status} from './card-table.js'
@@ -192,7 +193,8 @@ function plan(g,me,playable,state,act,change,hidden){
       }else notes.push(playable.length?'可接'+colorName(g.color)+(wild(g.top)?'':'、'+faceName(g.top.value))+' 或万能牌':'没有可出的牌，摸 1 张试试')
     }
   }
-  return {actions,palette,notes,alert,swap}
+  const playCard=c=>act({type:'play',cardId:c.id,uno:false})
+  return {actions,palette,notes,alert,swap,playCard}
 }
 
 function decisions(ui,p,y,compact,clockH){
@@ -293,6 +295,7 @@ function hand(ui,g,me,playable,state,change,hidden,toggle,plan,a,room,y,availabl
   const begin=base+Math.max(tight?7:11,(space-cardH*rows-(rows-1)*11)/2+(tight?0:2))
   const centerX=tight?39+handW/2:w/2
   ui.handPos={x:centerX,y:begin+cardH*.55}
+  let raised
   for(const [i,c] of shown.entries()){
     const row=Math.floor(i/cols)
     const n=Math.min(cols,shown.length-row*cols)
@@ -304,16 +307,28 @@ function hand(ui,g,me,playable,state,change,hidden,toggle,plan,a,room,y,availabl
     const hover=active&&!hidden&&(ui.hot===label||ui.down===label)
     const top=begin+row*(cardH+11)-selectionLift(ui,state,c.id,selected?(tight?5:8):hover?3:0)
     const dim=!active&&(allowed.size>0||g.canDraw||g.canPass||g.canAccept)
-    const slot=motion.hand(c,{x:cx,y:top+cardH*.5,w:cw,h:cardH,angle:rows===1?offset*.012:0},
-      selected?'chosen':dim?'dim':'normal')
+    const home={x:cx,y:top+cardH*.5,w:cw,h:cardH,angle:rows===1?offset*.012:0}
+    // Paint above neighbouring cards while keeping the input target at home.
+    const pose=active&&!hidden&&carriedPose(ui,state,c.id,home)
+    if(pose)raised=()=>motion.hand(c,pose,'chosen')
+    const slot=pose?home:motion.hand(c,home,selected?'chosen':dim?'dim':'normal')
     if(!slot)continue
-    if(active&&!hidden&&!selected)ui.box(slot.x-slot.w*.23,slot.y-slot.h/2-5,slot.w*.46,3.5,2,sea,null)
+    if(active&&!hidden&&!selected&&!pose)ui.box(slot.x-slot.w*.23,slot.y-slot.h/2-5,slot.w*.46,3.5,2,sea,null)
     if(active&&!hidden&&g.phase!=='drawn'){
-      hit(label,slot.x-slot.w/2-1,slot.y-slot.h/2-1,slot.w+2,slot.h+2,()=>{
-        change({picked:selected?null:c.id,armed:!selected&&state.picked===null&&state.armed})
-      })
+      const tap=()=>change({picked:selected?null:c.id,armed:!selected&&state.picked===null&&state.armed})
+      hit(label,slot.x-slot.w/2-1,slot.y-slot.h/2-1,slot.w+2,slot.h+2,tap)
+      // Keep the full choice flow for penalties, colour, swaps and calls.
+      const direct=g.phase==='play'&&!wild(c)&&!shouldCall(g,c)&&
+        !(g.mode==='party'&&['7','0'].includes(c.value))&&c.value!=='fan'
+      grab(ui,state,c.id,slot,{label,tap,verb:direct?'出牌':'选牌',refresh:a.refresh,
+        release(){
+          if(direct)plan.playCard(c)
+          else change({picked:c.id})
+          return direct
+        }})
     }
   }
+  raised?.()
   return begin+(cardH+11)*rows-4
 }
 
@@ -363,7 +378,7 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
   else if(hidden&&clockH)tip='手牌已盖住，点「查看手牌」继续操作'
   else if(!ended&&!g.lastEvent&&g.phase==='play'&&(g.decision===0||ui.motion?.deal)&&
     !['skip','reverse','draw2'].includes(g.top.value))
-    tip='剩 1 张要报 UNO，漏报可在 2 秒内补报'
+    tip='上拖出牌，漏报可在 2 秒内补报'
   // On short phones the secondary line can carry a rule hint. Reserve
   // the full button row even with a challenge or a four-colour picker.
   const compactMin=52+minSurface(g.players.length-1)+118

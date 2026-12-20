@@ -39,9 +39,11 @@ export function run(platform){
   let pendingTour=!platform.offline&&storage.get(tourKey)!=='done'
   const invited=/^\d{6}$/.test(platform.initialCode||'')?platform.initialCode:''
   const motion=storage.get('motion')
+  const savedVolume=Number(storage.get('mixVolume'))
   const s={
     offline:!!platform.offline,online:false,ping:null,room:null,session:invited&&invited!==saved?.code?null:saved,
     resumeRooms:[],returning:'',
+    volume:savedVolume>=.1&&savedVolume<=1?savedVolume:.7,
     games,code:invited,sound:storage.get('sound')!=='off',
     vibration:!!platform.vibrate&&storage.get('vibration')!=='off',
     profile:validOld?{avatar:old.avatar,name:oldName}:{avatar,name:randomName(avatar)},
@@ -59,6 +61,9 @@ export function run(platform){
     if(!s.vibration||!pattern||hidden||s.modal?.type==='invite')return
     try{platform.vibrate?.(pattern)}catch{}
   }
+  const mix=()=>platform.sound?.setVolume?.(s.sound?s.volume:0)
+  mix()
+  ui.sound=kind=>{if(s.sound&&!hidden)platform.sound(kind)}
   ui.seat=(id,x,y,r)=>ui.seats.set(id,{x:ui.ox+x,y:ui.oy+y,r})
   ui.drag=(label,x,y,w,h,handlers)=>ui.drags.push({label,x:x+ui.ox,y:y+ui.oy,ox:ui.ox,oy:ui.oy,w,h,...handlers})
   function refresh(){
@@ -99,6 +104,7 @@ export function run(platform){
       ctx.moveTo(x+1.08,y);ctx.arc(x,y,1.08,0,2*Math.PI)
     }
     ctx.fill()
+    ui.themeBackdrop?.(W,H,top,height)
     ctx.beginPath();ctx.rect(0,top,W,height);ctx.clip()
     ui.targets=[]
     const wide=ENABLE_DDZ&&s.room?.game&&s.room.gameId==='ddz'&&W>=560&&W>height*1.32
@@ -253,6 +259,7 @@ export function run(platform){
     send({type:'updateProfile',...change})
   }
   function reset(){
+    cancel()
     clearMotion(ui);clearHighlight(ui);clearStage(ui)
     alerts.key=null;timeoutNote=null
     s.display=null;s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];s.library=null
@@ -326,9 +333,18 @@ export function run(platform){
       storage.set('quiet',s.quiet?'on':'off')
       refresh()
     },
+    setVolume(level){
+      if(!Number.isFinite(level))return
+      s.volume=Math.max(.1,Math.min(1,level))
+      storage.set('mixVolume',String(s.volume))
+      mix()
+      ui.sound('tap')
+      refresh()
+    },
     toggleSound(){
       s.sound=!s.sound;storage.set('sound',s.sound?'on':'off')
-      if(s.sound)platform.sound()
+      mix()
+      if(s.sound){platform.sound.unlock?.();platform.sound()}
       refresh()
     },
     toggleVibration(){
@@ -479,7 +495,7 @@ export function run(platform){
       const self=p=>p?.players.find(player=>player.id===s.session.id)
       if(self(prev)?.invited===false&&self(room)?.invited)toast('房主邀请你上桌，点「上桌与观战」加入')
       const event=feedback(old,g,s.session.id)
-      const mute=hidden||resuming||s.modal?.type==='invite'||!old&&g?.decision>0
+      const mute=hidden||resuming||['screen','invite'].includes(s.modal?.type)||!old&&g?.decision>0
       const effect=stageChange(ui,s,prev,room,lastReply,mute)
       if(!g&&s.sound&&effect)platform.sound(effect)
       const highlight=updateHighlight(ui,s,prev,room,lastReply,mute)
@@ -507,12 +523,13 @@ export function run(platform){
       }else if(event){
         changedAt=lastReply
         ui.feedback=event
-        if(event.deal&&s.sound)platform.sound('deal')
+        if(event.deal&&!mute&&s.sound&&!platform.sound.scene)platform.sound('deal')
       }
       if(s.sound&&!mute&&g){
         const priority=['turn','expiry','rescue','won','finish'].includes(event?.sound)
         const tone=cue?.sound||(result&&!current?.due?'expiry':priority?event.sound:effect||highlight?.sound||event?.sound)
-        if(tone)platform.sound(tone)
+        if(platform.sound.scene)platform.sound.scene({old,g,event,tone,motion:ui.motion})
+        else if(tone)platform.sound(tone)
       }
       if(gesture && !g && old)cancel()
       if(!sameTable||room.serial!==prev?.serial||!!old!==!!g||resuming)s.bubbles=[]
@@ -556,7 +573,7 @@ export function run(platform){
           ?lastReply+780:0
         s.local.peek=false
         scrollY=0
-        if(!['invite','screen'].includes(s.modal?.type)&&!(sameTable&&prev.game&&g&&g.phase!=='ended'&&['rules','scores','party','seating','menu','leave','end'].includes(s.modal?.type)))s.modal=null
+        if(!['invite','screen'].includes(s.modal?.type)&&!(sameTable&&prev.game&&g&&g.phase!=='ended'&&['rules','scores','party','seating','menu','theme','mixer','leave','end'].includes(s.modal?.type)))s.modal=null
       }
       if(!s.room||prev?.game?.phase!==g?.phase)ui.hot=''
       if(room.hostId!==s.session.id){
@@ -569,6 +586,7 @@ export function run(platform){
         room.hostId!==prev?.hostId||room.serial!==prev?.serial))close()
       if(f?.phase==='awards'&&prev?.festival?.phase!=='awards'&&!s.offline&&!hidden&&!resuming&&!s.modal){
         celebration=0
+        ui.sound('award')
         open('festival','awards')
       }
       if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
@@ -622,6 +640,7 @@ export function run(platform){
       message:receive,
       close(){
         s.display=null
+        cancel()
         connecting=false;s.online=false;s.ping=null;awaiting=false
         clearHighlight(ui);clearStage(ui);s.bubbles=[]
         s.returning='';s.resumeRooms=[]
@@ -641,7 +660,8 @@ export function run(platform){
   }
   function activate(target){
     if(!target)return
-    if(s.sound&&target.label!=='弹窗'&&target.label!=='关闭音效')platform.sound(/词语|手牌/.test(target.label)?'flip':'tap')
+    if(s.sound&&target.label!=='弹窗'&&s.modal?.type!=='mixer'&&!['关闭音效','开启音效'].includes(target.label))
+      ui.sound(/^(选牌 |选择 [A-F] |预测 [A-F] )/.test(target.label)?'lift':/词语|手牌/.test(target.label)?'flip':'tap')
     target.fn();refresh()
   }
   function cancel(){gesture?.zone?.cancel?.();gesture=null;ui.down='';refresh()}
@@ -653,6 +673,7 @@ export function run(platform){
   }
   function hide(){
     cancel()
+    platform.sound?.stop?.()
     if(['showKey','showCard','teamSignal'].includes(s.modal?.type))close()
     s.notice=null;clearMotion(ui);clearHighlight(ui);clearStage(ui)
     coverPrivate()
@@ -714,8 +735,9 @@ export function run(platform){
   return {
     activate,resize,show,hide,shareData,cancel,scroll,escape:()=>{if(s.tour)finishTour();else if(s.modal)close();else if(s.room)open('menu')},
     down(x,y){
+      if(s.sound)platform.sound.unlock?.()
       if(gesture)cancel()
-      const zone=!s.modal&&ui.drags.find(z=>x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h)
+      const zone=!s.modal&&s.online&&!awaiting&&ui.drags.find(z=>x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h)
       if(zone){
         gesture={zone}
         zone.start(x-zone.ox,y-zone.oy)
@@ -738,7 +760,7 @@ export function run(platform){
       if(z){
         gesture=null
         z.end(x-z.ox,y-z.oy)
-        if(s.sound)platform.sound()
+        if(s.sound&&!z.silent)platform.sound()
         refresh()
         return
       }

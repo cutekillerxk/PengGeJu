@@ -72,6 +72,7 @@ function card(ui,code,x,y,w,h,hidden=false) {
   box(x,y+2,w,h,r,'#15193332',null)
   box(x,y,w,h,r,paper,'#27294622',1.1)
   if(hidden){
+    if(ui.themeBack?.(x,y,w,h,r))return
     box(x+3,y+3,w-6,h-6,r*.7,ui.backColor||'#505096',null)
     if(w>18)box(x+6,y+6,w-12,h-12,r*.5,null,'#c9c9e5',1.2)
     pip(ctx,'d',x+w*.5,y+h*.5,w*.41,'#ddd5ff')
@@ -199,7 +200,7 @@ function hero(ui,g,me,local,refresh,a,room,y,h,inlineRaise,logToggle){
   if(!me.folded||hidden)local.reviewPoker=false
   const muck=me.folded&&!local.reviewPoker
   const label=hidden||muck?'查看手牌':'盖住手牌'
-  const waiting=!ui.reducedMotion&&ui.motion?.deal&&dealAt(ui,me.id,1)<1
+  const waiting=!ui.reducedMotion&&dealAt(ui,me.id,1)<1
   const ended=g.phase==='ended'
   const stack='筹码 '+me.stack
   const details=inlineRaise?'还需投入 '+(local.pokerRaise.amount-me.bet):ended?'开局 '+initial(me):(pos?pos+' · ':'')+'已投 '+me.total
@@ -228,24 +229,53 @@ function hero(ui,g,me,local,refresh,a,room,y,h,inlineRaise,logToggle){
     text('已亮牌',diameter/2+6,showY+showH/2,12,sea,800,'center',diameter+8)
   }
   ui.handPos={x:x+handW+2,y:cy-9}
-  const manual=ui.reducedMotion||local.pokerPeekAt==null?1:clamp((ui.now-local.pokerPeekAt)/230,0,1)
-  if(manual<1)ui.animating=true
+  const peel=hidden&&!waiting&&!me.folded?local.peel||0:0
+  const manual=peel||(ui.reducedMotion||local.pokerPeekAt==null?1:clamp((ui.now-local.pokerPeekAt)/230,0,1))
+  if(!peel&&manual<1)ui.animating=true
   if(muck){
     box(x,cy-handH*.46-9,handW*2+3,handH*.92,12,'#e9e6de','#d2cdc0',1)
     text('已弃牌',x+handW+2,cy-9,15,muted,800,'center')
   }
   for(let i=0;i<2;i++){
     const pose={x:x+handW*(i+.5)+i*5,y:cy-9,w:handW,h:handH,angle:i?.064:-.064}
-    pocket(ui,g,me,i,pose,card,{mine:true,hidden,review:!!local.reviewPoker,manual})
+    if(peel&&!ui.reducedMotion){
+      pose.y-=peel*11;pose.lift=peel
+      pose.angle+=(i?.062:-.062)*peel
+    }
+    pocket(ui,g,me,i,pose,card,{mine:true,hidden:hidden&&!peel,review:!!local.reviewPoker,manual})
   }
-  const caption=hidden||muck||waiting||!boardReady(ui,g)||manual<.5||!me.handName?label:me.handName+' · 盖住'
+  const canPeek=hidden&&!muck&&!waiting
+  const caption=canPeek?(peel?'松手盖住':'上滑偷看'):hidden||muck||waiting||!boardReady(ui,g)||manual<.5||!me.handName?label:me.handName+' · 盖住'
   text(caption,x+handW+2,cy+handH/2+6,12,sea,700,'center',w-x)
-  hit(label,x-3,y,w-x+2,h,()=>{
+  const toggle=()=>{
+    local.peel=0
     local.hidePoker=!(hidden||muck)
     local.reviewPoker=me.folded&&!local.hidePoker
     local.pokerPeekAt=local.hidePoker?null:ui.now
     refresh()
-  })
+  }
+  hit(label,x-3,y,w-x+2,h,toggle)
+  if(canPeek&&ui.drag){
+    let ox,oy,dragged=false
+    const cover=()=>{local.peel=0;refresh()}
+    ui.drag(label,x-3,y,w-x+2,h,{
+      silent:true,
+      start(px,py){ox=px;oy=py},
+      move(px,py){
+        if(Math.hypot(px-ox,py-oy)<8&&!dragged)return
+        dragged=true
+        const t=clamp((oy-py-6)/Math.min(46,handH*.65),0,1)
+        if(t>=.5&&!(local.peel>=.5))ui.sound?.('flip')
+        local.peel=ui.reducedMotion?Number(t>=.5):t
+        refresh()
+      },
+      end(px,py){
+        if(!dragged&&Math.hypot(px-ox,py-oy)<8){ui.sound?.('flip');toggle()}
+        else cover()
+      },
+      cancel:cover
+    })
+  }
   return y+h
 }
 

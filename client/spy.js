@@ -55,6 +55,7 @@ const unit=t=>Math.max(0,Math.min(1,t))
 
 function smallBack(ui,pose){
   paintCard(ui,pose,(w,h)=>{
+    if(ui.themeBack?.(-w/2,-h/2,w,h,4))return
     ui.box(-w/2,-h/2,w,h,4,CREAM,INK,1)
     ui.box(2-w/2,2-h/2,w-4,h-4,3,ui.backColor||'#5832a8',null)
     ui.icon('spark',0,0,Math.min(w,h)*.6,YELLOW)
@@ -128,8 +129,13 @@ function wordCard(ui, g, me, local, refresh, x, y, w, h) {
       for(const side of [-1,1])ui.icon('spark',x+w/2+side*w*.36,y+34,19,CREAM)
     }else{
       const hh=h-58
-      ui.art('spy',x,y,w,hh,22,.37)
-      ui.box(x,y+hh-20,w,22,0,'#5832a8',null)
+      if(ui.surface?.id&&ui.themeCloth){
+        ui.themeCloth(x,y,w,h,22,true)
+        detective(ui.ctx,x+w/2,y+hh/2-6,false)
+      }else{
+        ui.art('spy',x,y,w,hh,22,.37)
+        ui.box(x,y+hh-20,w,22,0,'#5832a8',null)
+      }
       ui.text('轻触查看我的词语',x+w/2,y+h-52,20,CREAM,900,'center')
       ui.text(tip||'别让旁边的朋友看到',x+w/2,y+h-23,13,'#eee1ff',600,'center')
     }

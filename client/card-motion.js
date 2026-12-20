@@ -1,6 +1,9 @@
 // The server is always authoritative. Only geometry from the last frame
 // and the immediately preceding per-viewer snapshot live on this clock.
 // No actions are delayed or sent on animation completion.
+// Pocket cards travel face down, then turn over in place.
+export const POCKET_FLIGHT=.68
+
 function opening(g,now){
   const n=g.players.length
   const first=Math.max(0,g.players.findIndex(p=>p.id===g.smallBlindId))
@@ -28,8 +31,37 @@ export function clearMotion(ui){
   ui.animating=false
 }
 
+// Each timing belongs to one visible slot. No card face, draw callback or
+// old game object is retained. Interrupting packets can continue a deal,
+// including cards still queued behind the card currently in the air.
+export function cardStep(ui,key,delay,duration){
+  const m=ui.motion
+  if(!m||ui.reducedMotion)return 1
+  let timing=m.tracks?.get(key)
+  if(!timing){
+    if(delay==null||!duration)return 1
+    timing={delay,duration}
+    m.tracks??=new Map()
+    m.tracks.set(key,timing)
+  }
+  return Math.max(0,Math.min(1,(m.elapsed-timing.delay)/timing.duration))
+}
+
+function carryFlights(previous,current){
+  if(!previous?.tracks)return
+  const elapsed=current.at-previous.at
+  // If the opening deal is interrupted very early, fit its remaining cards
+  // into the new action's window without a discontinuity in position.
+  const scale=Math.min(1,(current.duration-12)/Math.max(1,previous.duration-elapsed))
+  for(const [key,{delay,duration}] of previous.tracks){
+    if(elapsed>=delay+duration)continue
+    current.tracks??=new Map()
+    current.tracks.set(key,{delay:(delay-elapsed)*scale,duration:duration*scale})
+  }
+}
+
 export function updateMotion(ui,old,g,now,skip){
-  if(skip||!g||g.voided){
+  if(skip||ui.reducedMotion||!g||g.voided){
     clearMotion(ui)
     return
   }
@@ -50,14 +82,16 @@ export function updateMotion(ui,old,g,now,skip){
     if(g.redeals!=null&&g.landlordId===old.landlordId&&!g.lastAction?.cards?.length)return
     if(g.phase==='reveal'&&old.phase==='reveal')return
   }
+  const previous=ui.motion
   ui.motion={at:now,elapsed:0,deal:false,old,oldSlots:ui.slots||new Map(),duration:900}
+  carryFlights(previous,ui.motion)
 }
 
 export function beginCardFrame(ui,now,skip){
   const m=ui.motion
   if(m){
     m.elapsed=Math.max(0,now-m.at)
-    if(skip||m.elapsed>=m.duration)ui.motion=null
+    if(skip||ui.reducedMotion||m.elapsed>=m.duration)ui.motion=null
   }
   ui.slots=new Map()
   ui.animating=false

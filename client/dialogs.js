@@ -15,6 +15,8 @@ import {miniClock} from './turn-clock.js'
 import {pokerPanel,fusePanel} from './extras.js'
 
 import {festivalModal} from './festival.js'
+import {themePanel} from './theme.js'
+import {soundPanel} from './mixer.js'
 import {screenPanel} from './display-panel.js'
 
 const onlineOnly=new Set(['screen','next','predict','growth','create','join','invite','switch','seating','manage','kick','chips','teamSignal',
@@ -48,7 +50,9 @@ export function dialogs(ui,s,a,platform,W,H){
   const player=room?.players.find(p=>p.id===m.arg)
   const info=gameById[m.arg]
   const currentGame=gameById[room?.gameId]
-  const panel=m.type==='screen'&&room&&host?screenPanel(ui,s,a,w,platform):
+  const panel=m.type==='theme'?themePanel(ui,s,a,w):
+    m.type==='mixer'?soundPanel(ui,s,a,w):
+    m.type==='screen'&&room&&host?screenPanel(ui,s,a,w,platform):
     m.type==='predict'&&room?predictionPanel(ui,s,a,w):
     m.type==='next'&&room?nextPanel(ui,s,a,w):
     typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room?.gameId==='sync'&&m.type==='syncSettings'&&host?syncPanel(ui,s,a,inner,platform):
@@ -88,7 +92,7 @@ export function dialogs(ui,s,a,platform,W,H){
       break
     case 'invite':title='邀请好友';h=platform.wechat?256:428;break
     case 'manage':title=player?.name||'玩家已离开';h=222;break
-    case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?420:360)-(offline?61:0)+(modeEntry?56:0);break
+    case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?475:415)-(offline?61:0)+(modeEntry?56:0);break
     case 'end':title=offline?'返回对局设置？':'结束本局？';h=204;break
     case 'leave':title=offline?'返回游戏厅？':'退出房间？';h=204;break
     case 'kick':title=(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
@@ -236,15 +240,17 @@ export function dialogs(ui,s,a,platform,W,H){
       const top=offline?128:modeEntry?245:189
       duo(0,s.sound?'关闭音效':'开启音效',top,a.toggleSound,white,{icon:s.sound?'sound':'mute'})
       duo(1,s.reducedMotion?'开启动效':'减弱动效',top,a.toggleMotion)
+      duo(0,'桌面主题',top+54,()=>a.open('theme'),'#dfd7ff')
+      duo(1,'音效设置',top+54,()=>a.open('mixer'),'#acecde')
       const bubble=s.quiet?'显示互动气泡':'隐藏互动气泡'
       if(platform.vibrate){
-        duo(0,s.vibration?'关闭振动':'开启振动',top+55,a.toggleVibration,'#f3f0ff')
-        duo(1,bubble,top+55,a.toggleQuiet,'#f3f0ff',{size:13})
+        duo(0,s.vibration?'关闭振动':'开启振动',top+108,a.toggleVibration,'#f3f0ff')
+        duo(1,bubble,top+108,a.toggleQuiet,'#f3f0ff',{size:13})
       }else{
-        text(bubble,w/2,top+74,14,muted,700,'center')
-        hit(bubble,20,top+53,inner,43,a.toggleQuiet)
+        text(bubble,w/2,top+128,14,muted,700,'center')
+        hit(bubble,20,top+107,inner,43,a.toggleQuiet)
       }
-      if(room.game&&host)wide(offline?'对局设置':'回到房间',top+105,()=>room.game.phase==='ended'?a.send({type:'lobby'}):a.open('end'),white)
+      if(room.game&&host)wide(offline?'对局设置':'回到房间',top+160,()=>room.game.phase==='ended'?a.send({type:'lobby'}):a.open('end'),white)
       wide(offline?'返回游戏厅':'退出房间',h-69,()=>a.open('leave'),'#ffb4a9')
     }else{
       const kick=m.type==='kick',leave=m.type==='leave'

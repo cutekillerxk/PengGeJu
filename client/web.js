@@ -13,10 +13,11 @@ const dialog=document.querySelector('dialog')
 let lan, previous='',currentTargets=[]
 const sound = new Audio('assets/click.wav')
 sound.preload='auto'
-const cue=sounds(()=>new (window.AudioContext||window.webkitAudioContext)(),()=>{
+const cue=sounds(()=>new (window.AudioContext||window.webkitAudioContext)(),volume=>{
+  sound.volume=volume
   sound.currentTime=0
   sound.play().catch(()=>{})
-})
+},()=>sound.pause())
 discoverLan(ip=>lan=ip)
 const getLink=code=>{
   const url=new URL('/',location.href)

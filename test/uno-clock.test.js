@@ -19,13 +19,15 @@ function phone(width,height,id='p0'){
   const ui=Object.assign(painter(ctx,{}),{width,height,now:0,tween:1,
     actionClock:(x,y,w,h,opts)=>clocks.push({x,y,w,h,label:opts?.label})})
   const local={}
+  ui.drag=(label,x,y,w,h,actions)=>ui.drags.push({label,x,y,w,h,...actions})
   function draw(g,active=true,now=100){
     ui.clock={active,seconds:Math.ceil((g.deadline-now)/1000)}
     ui.targets=[]
+    ui.drags=[]
     ui.now=now
     clocks.length=labels.length=0
     beginCardFrame(ui,now,false)
-    const used=uno(ui,g,id,a=>sent.push(a),local,noop,{}, {players:g.players})
+    const used=uno(ui,g,id,a=>sent.push(a),local,noop,{refresh:noop}, {players:g.players})
     assert.equal(clocks.length,Number(active))
     if(active){
       const {x,y,w,h}=clocks[0]
@@ -150,4 +152,74 @@ test('UNO 预报再出牌仍绕过漏报期，关闭时钟后的独立渲染保�
   assert.deepEqual(p.sent,[{type:'play',cardId:'h0',uno:true}])
   act(s,'p0',{...p.sent[0],seq:s.seq},1)
   assert.equal(s.phase,'play')
+})
+
+test('上拖只移动该张手牌，松手出牌从指尖起飞，撤销和短拖都不提交',()=>{
+  const s=deal(4,7),g=view(s,'p0'),p=phone(366,740)
+  p.draw(g)
+  const key='uno.card.h0',home=p.ui.slots.get(key)
+  const {x,y}=home
+  const first=p.ui.drags[0]
+  first.start(x,y)
+  first.move(x+30,y-45)
+  p.draw(g,true,120)
+  assert.ok(p.ui.slots.get(key).y<y-40)
+  assert.equal(p.ui.slots.get('uno.card.h1').y,y)
+  first.end(x+30,y-45)
+  p.draw(g,true,370)
+  assert.equal(p.ui.slots.get(key).y,y)
+  const cancel=p.ui.drags[0]
+  cancel.start(x,y)
+  cancel.move(x,y-175)
+  cancel.cancel()
+  p.draw(g,true,610)
+  assert.equal(p.ui.slots.get(key).y,y)
+  assert.deepEqual(p.sent,[])
+  const throwCard=p.ui.drags[0]
+  throwCard.start(x,y)
+  throwCard.move(x+42,y-182)
+  p.draw(g,true,725)
+  throwCard.end(x+42,y-182)
+  p.draw(g,true,744)
+  assert.deepEqual(p.sent,[{type:'play',cardId:'h0',uno:false}])
+  act(s,'p0',{...p.sent[0],seq:s.seq},751)
+  updateMotion(p.ui,g,view(s,'p0'),760,false)
+  const handoff=p.ui.motion.oldSlots.get(key)
+  assert.ok(handoff.y<=y-182&&handoff.x===x+42)
+})
+
+test('上拖遇到报 UNO、万能牌、换手和罚摸选择时仍需确认，盖牌禁用拖动',()=>{
+  for(const type of ['call','wild','swap','stack','regular']){
+    const s=deal(4,type==='call'?2:4)
+    const p=phone(296,514)
+    s.mode='party'
+    p.ui.reducedMotion=true
+    if(type==='wild')s.players[0].hand[0]=card('h0','wild','black')
+    if(type==='swap')s.players[0].hand[0]=card('h0','7')
+    if(type==='stack'){
+      s.players[0].hand[0]=card('h0','draw2')
+      s.phase='penalty'
+      s.penalty={count:2,stacked:false,sourceId:'p1',previousColor:'red',hadColor:false}
+      s.top=card('top','draw2')
+    }
+    const g=view(s,'p0')
+    p.draw(g)
+    const zone=p.ui.drags[0]
+    assert.ok(zone,type)
+    zone.start(35,407)
+    zone.move(60,259)
+    zone.end(60,259)
+    const buttons=p.draw(g)
+    if(type==='regular')assert.equal(p.sent.length,1)
+    else{
+      assert.deepEqual(p.sent,[])
+      assert.equal(p.local.uno.picked,'h0')
+      if(type==='call')assert.ok(buttons.has('报 UNO'))
+      if(type==='wild')assert.ok(buttons.has('红色'))
+      if(type==='swap')assert.ok([...buttons.keys()].some(label=>label.startsWith('换手 ')))
+    }
+    p.local.hideUno=true
+    p.draw(g)
+    assert.equal(p.ui.drags.length,0)
+  }
 })

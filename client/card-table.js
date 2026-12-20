@@ -110,6 +110,7 @@ export function minSurface(n){
 function cloth(ui,y,h,poker){
   const {width:w,ctx,box,path,line}=ui
   const r=Math.min(59,w*.132,h*.2)
+  if(ui.themeCloth){ui.themeCloth(1,y,w-2,h,r,poker);return}
   box(1,y+4,w-2,h,r,poker?'#0d5149':'#d8d2ef',null)
   const cloth=poker?gradient(ui,y,h,'#167665','#0e5b55'):gradient(ui,y,h,'#e7e6ff','#d9d9fa')
   box(1,y,w-2,h,r,cloth,poker?'#126056':'#d0ceee',1.2)

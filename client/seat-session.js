@@ -29,6 +29,7 @@ export function acceptSeat(s,{code,token,id},session){
 
 export function coverCards(s){
   s.local.peek=false
+  s.local.peel=0
   s.local.voteTarget=null
   if(ENABLE_POKER&&s.room?.gameId==='poker')s.local.hidePoker=true
   if(ENABLE_DDZ&&s.room?.gameId==='ddz')s.local.hideDdz=true

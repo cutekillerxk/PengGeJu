@@ -1,4 +1,5 @@
-import {dealAt,path,paintCard,seatPoint} from './physical.js'
+import {path,paintCard,seatPoint,slide} from './physical.js'
+import {cardStep} from './card-motion.js'
 import {clamp,gradient} from './card-table.js'
 import {face} from './uno-cards.js'
 import {ink,white,yellow} from './draw.js'
@@ -14,6 +15,7 @@ const at=(x,y,w=12,h=17,angle=0)=>({x,y,w,h,angle})
 function back(ui,w,h){
   const {box,ctx,line,dot}=ui
   const x=-w/2,y=-h/2,r=Math.min(9,w*.16)
+  if(ui.themeBack?.(x,y,w,h,r))return
   box(x,y,w,h,r,white,'#655d9488',1)
   const inset=Math.min(2,w*.08)
   box(x+inset,y+inset,w-inset*2,h-inset*2,r*.8,
@@ -38,20 +40,31 @@ function paint(ui,pose,card,state,flip=1){
 // Build transfers from *public* counts and the one private hand. Opponents'
 // cards do not have local identities, even during a full clockwise rotation.
 export function transfers(ui,g,me,order=g.hand){
-  const m=ui.motion
+  const m=ui.reducedMotion?null:ui.motion
   const old=m&&!m.deal?m.old:null
   const moves=[]
   const counts=new Map(g.players.map(p=>[p.id,p.count]))
   let deckCount=g.deckCount
-  const add=(from,to,t,card=null)=>{
-    moves.push({from,to,t,card})
+  const add=(from,to,t,card=null,index=0)=>{
+    // Sorting the hand during a deal must not change a card's arc.
+    const id=card?.id
+    const seed=typeof id==='string'&&id?id.charCodeAt(id.length-1):index
+    moves.push({from,to,t,card,lane:seed%3-1})
     if(from!=null&&t===0)counts.set(from,counts.get(from)+1)
     if(to!=null&&t<1)counts.set(to,counts.get(to)-1)
     if(from==null&&t===0)deckCount++
   }
+  // Only the viewer has card IDs. For all other seats a draw gets the
+  // ordinal of its public slot, never a synthetic rank or other face data.
+  function draw(p,i,delay,duration){
+    const card=p.id===me?.id?(m.deal?order:g.hand)[i]:null
+    const key=card?cardKey(card.id):seatKey(p.id)+'.'+i
+    const t=cardStep(ui,key,delay,duration)
+    if(m.tracks?.has(key))add(null,p.id,t,card,i)
+  }
   if(m?.deal){
     for(const p of g.players){
-      for(let i=0;i<p.count;i++)add(null,p.id,dealAt(ui,p.id,i),p.id===me?.id?order[i]:null)
+      for(let i=0;i<p.count;i++)draw(p,i,m.starts.get(p.id)?.[i],m.flight)
     }
     add(null,null,progress(m.elapsed,Math.max(0,m.duration-330),310),g.top)
   }else if(old){
@@ -63,28 +76,6 @@ export function transfers(ui,g,me,order=g.hand){
       return g.players[(g.players.findIndex(p=>p.id===id)+g.direction+n)%n].id
     }
     const exchange=play&&g.mode==='party'&&source.count>1&&['7','0'].includes(g.top.value)
-    // A fast tap may send the next action before the last cards are dealt.
-    // Preserve their original schedule without postponing the new action.
-    const deal=m.oldSlots?.get('uno.deal')
-    if(deal&&!exchange){
-      const start=m.at-deal.at
-      const elapsed=start+m.elapsed*Math.max(1,(deal.duration-start)/m.duration)
-      if(elapsed<deal.duration){
-        ui.slots?.set('uno.deal',deal)
-        for(const p of g.players){
-          const times=deal.starts.get(p.id)
-          if(!times)continue
-          const limit=Math.min(p.count,times.length)
-          for(let i=0;i<limit;i++){
-            const card=me?.id===p.id?g.hand[i]:null
-            const stamp=card?deal.own.get(card.id):times[i]
-            if(stamp==null)continue
-            const t=progress(elapsed,stamp,deal.flight)
-            if(t<1)add(null,p.id,t,card)
-          }
-        }
-      }
-    }
     if(play){
       const actor=source.id
       const fan=g.top.value==='fan'
@@ -92,7 +83,7 @@ export function transfers(ui,g,me,order=g.hand){
       const extras=fan&&actor===me?.id?old.hand.filter(c=>c.id!==g.top.id&&c.color===g.top.color):[]
       for(let i=0;i<removed;i++){
         const t=stagger(m.elapsed,i,removed,0,365,215)
-        add(actor,null,t,i===removed-1?g.top:extras[i]??null)
+        add(actor,null,t,i===removed-1?g.top:extras[i]??null,i)
       }
       if(exchange){
         const target=e.targetId??next(actor)
@@ -101,16 +92,17 @@ export function transfers(ui,g,me,order=g.hand){
           const to=g.top.value==='0'?next(p.id):p.id===actor?target:actor
           const n=p.count-Number(p.id===actor)
           const cards=p.id===me?.id?old.hand.filter(c=>c.id!==g.top.id):to===me?.id?g.hand:[]
-          for(let i=0;i<n;i++)add(p.id,to,stagger(m.elapsed,i,n,260,390,195),cards[i]??null)
+          for(let i=0;i<n;i++)add(p.id,to,stagger(m.elapsed,i,n,260,390,195),cards[i]??null,i)
         }
       }
     }
     if(!exchange)for(const p of g.players){
-      const n=p.count-(old.players.find(q=>q.id===p.id)?.count??p.count)
-      for(let i=0;i<n;i++){
-        const t=stagger(m.elapsed,i,n,play?265:0,395,play?205:365)
-        add(null,p.id,t,p.id===me?.id?g.hand[p.count-n+i]:null)
-      }
+      const prior=old.players.find(q=>q.id===p.id)?.count??p.count
+      const n=Math.max(0,p.count-prior)
+      if(!n&&!m.tracks)continue
+      const gap=Math.min(56,(play?205:365)/Math.max(1,n-1))
+      const start=play?265:0
+      for(let i=0;i<p.count;i++)draw(p,i,i>=prior?start+(i-prior)*gap:undefined,395)
     }
   }
   return {moves,counts,deckCount}
@@ -118,20 +110,15 @@ export function transfers(ui,g,me,order=g.hand){
 
 export function cardMotion(ui,g,me,hidden,order=g.hand){
   const {moves,counts,deckCount}=transfers(ui,g,me,order)
-  const m=ui.motion,old=m&&!m.deal?m.old:null
+  const m=ui.reducedMotion?null:ui.motion,old=m&&!m.deal?m.old:null
   const incoming=new Map(),targets=new Map()
   const slots=ui.slots??new Map()
   const before=m?.oldSlots
-  if(m?.deal){
-    const {starts,at,duration,flight}=m
-    const own=new Map(order.map((c,i)=>[c.id,starts.get(me?.id)?.[i]]))
-    slots.set('uno.deal',{starts,at,duration,flight,own})
-  }
   const previous=id=>before?.get(cardKey(id))
   const top=moves.find(v=>v.to===null&&v.card?.id===g.top.id)
   for(const v of moves)if(me&&v.to===me.id&&v.card)incoming.set(v.card.id,v)
   const count=id=>counts.get(id)
-  const sliding=(from,to,ms=290)=>old&&from?path(from,to,progress(m.elapsed,0,ms)):to
+  const sliding=(from,to,ms=290)=>old&&from&&m.elapsed<ms?slide(from,to,progress(m.elapsed,0,ms)):to
   function seat(id,x,y){
     const pose=at(x,y,10,14,.11)
     slots.set(seatKey(id),pose)
@@ -154,7 +141,7 @@ export function cardMotion(ui,g,me,hidden,order=g.hand){
       targets.set(card.id,{pose,state})
       return null
     }
-    const current=v?pose:sliding(previous(card.id),pose)
+    const current=v||pose.dragging?pose:sliding(previous(card.id),pose)
     slots.set(cardKey(card.id),{...current,hidden})
     paint(ui,current,hidden?null:card,state)
     return current
@@ -174,7 +161,7 @@ export function cardMotion(ui,g,me,hidden,order=g.hand){
       const target=me&&to===me.id&&card&&targets.get(card.id)
       const a=from===null?deck:original||before?.get(seatKey(from))||endpoint(from)
       const b=to===null?dest:target?.pose??endpoint(to)
-      const pose=path(a,b,t)
+      const pose=path(a,b,t,v.lane)
       if(from===null&&b.w<20){
         const scale=1-.31*pose.lift
         pose.w*=scale
@@ -190,7 +177,7 @@ export function cardMotion(ui,g,me,hidden,order=g.hand){
       const visible=original&&!original.hidden&&!hidden
       const reveal=publicCard||target&&!hidden
       const turn=visible&&!reveal?1-progress(t,.03,.33):!visible&&reveal?progress(t,.42,.39):visible?1:0
-      const flip=Math.abs(Math.cos(Math.PI*turn))
+      const flip=Math.cos(Math.PI*turn)
       const style=publicCard&&t>.62?'top':target?.state
       paint(ui,pose,turn>.5?card:null,style,flip)
       if(target)slots.set(cardKey(card.id),{...pose,hidden:turn<=.5})

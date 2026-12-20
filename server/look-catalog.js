@@ -8,7 +8,9 @@ export const appearances = {
     { id: 'orbit', label: '星轨', level: 5, color: '#7651cf' },
   ],
   theme: [
-    { id: '', label: '奶油', level: 1, paper: '#fffaf0', dots: '#e9e3d9' },
+    { id: '', label: '经典派对', level: 1, paper: '#fffaf0', dots: '#e9e3d9' },
+    { id: 'night', label: '深夜牌局', level: 1, paper: '#e9ecfa', dots: '#cdd3ec' },
+    { id: 'arcade', label: '复古街机', level: 1, paper: '#f5eaff', dots: '#d6c8ed' },
     { id: 'sea', label: '海盐', level: 1, paper: '#ddf7ff', dots: '#b6dfee' },
     { id: 'peach', label: '蜜桃', level: 3, paper: '#ffebed', dots: '#f0c9d5' },
     { id: 'lilac', label: '紫藤', level: 6, paper: '#f0eaff', dots: '#d7cff0' },

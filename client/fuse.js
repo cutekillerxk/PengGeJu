@@ -1,6 +1,7 @@
 import {ink,white,muted,yellow} from './draw.js'
 import {fuseFrame} from './fuse-physical.js'
-import {selectionLift} from './physical.js'
+import {grab,carriedPose} from './hand-drag.js'
+import {selectionLift,paintCard} from './physical.js'
 
 const purple='#393064',mint='#8aebcc',coral='#ff9180'
 const teams=['红队','蓝队','绿队','橙队','紫队']
@@ -145,6 +146,7 @@ function deck(ui,x,y,height,width=height*78/110,single=false){
     box(-39,-48,78,110,11,'#ff985e',ink,3)
     box(-39,-52,78,110,11,white,ink,2.5)
   }
+  if(ui.themeBack?.(-39,-56,78,110,11)){ctx.restore();return}
   box(-39,-56,78,110,11,'#ffcf56',ink,2.6)
   box(-33,-50,66,98,8,ui.backColor||'#ffad4f',white,2)
   line([0,-20,-1,-30,7,-35,13,-30],ink,3)
@@ -213,7 +215,8 @@ function desk(ui,g,y,h,frame,draw){
   ui.cardDest={x:right,y:cy}
   ui.slots.set('stock',{x:cx,y:cy,w:cardH*78/110,h:cardH})
   ui.slots.set('pile',{x:right,y:cy,w:cardH*.705,h:cardH})
-  box(2,y,w-6,h,19,dark,ink,2,2)
+  if(alarm||!ui.themeCloth)box(2,y,w-6,h,19,dark,ink,2,2)
+  else ui.themeCloth(2,y,w-6,h,19,true)
   ctx.save()
   path(3,y+1,w-8,h-2,18);ctx.clip()
   for(const x of [cx,right]){
@@ -426,7 +429,7 @@ export function fuse(ui,g,id,act,local,refresh,a){
     mine&&g.phase==='rescue'?g.canRescue?'消耗一张拆弹牌救搭档':'没有拆弹牌，无法救援':
     c.tool==='gift'?'再选一张牌送给搭档':c.tool?cards[c.tool][2]:
     !me?.alive?'已出局 · 仍可共享情报':
-    dealing?'发牌中 · 已收到 '+frame.count(me)+' 张':active?'我的手牌 · 还能用 '+(2-g.toolsUsed)+' 张技能牌':'我的手牌 · '+frame.count(me)+' 张'
+    dealing?'发牌中 · 已收到 '+frame.count(me)+' 张':active?'上拖使用 · 还能用 '+(2-g.toolsUsed)+' 张技能牌':'我的手牌 · '+frame.count(me)+' 张'
   const cover=(y,h)=>{
     box(w-62,y+h/2-13,58,26,12,'#eae5f6',null)
     text('盖牌',w-33,y+h/2,13,purple,800,'center')
@@ -466,6 +469,7 @@ export function fuse(ui,g,id,act,local,refresh,a){
     box(3,y,w-8,handH,14,'#f2eddf',null)
     text(me.alive?'暂无手牌':'关注搭档手牌，帮忙判断下一步',w/2,y+handH/2,14,muted,700,'center',w-22)
   }
+  let raised
   for(const [i,k] of tools.entries()){
     const row=Math.floor(i/perRow),size=Math.min(perRow,tools.length-row*perRow)
     const selected=k===c.tool||k===c.card
@@ -473,10 +477,26 @@ export function fuse(ui,g,id,act,local,refresh,a){
     const {at,n}=frame.place(id,k,target,count(g.hand,k))
     if(n<1)continue
     const x=at.x-at.w/2,cy=at.y-at.h/2
-    card(ui,k,x,cy,at.w,at.h,n,selected)
-    if(selected)ui.dot(x+6,cy+6,6,purple,white,1.5)
-    if(selected)icon('check',x+6,cy+6,10,white)
-    hit('手牌 '+face(k),x-2,cy-2,at.w+5,at.h+5,()=>pick(k))
+    const pose=carriedPose(ui,c,k,at)
+    if(pose){
+      ui.slots.set('carry:'+id+':'+k,pose)
+      if(n>1)card(ui,k,x,cy,at.w,at.h,n-1)
+      raised=()=>paintCard(ui,pose,(cw,ch)=>card(ui,k,-cw/2,-ch/2,cw,ch,1))
+    }else{
+      card(ui,k,x,cy,at.w,at.h,n,selected)
+      if(selected)ui.dot(x+6,cy+6,6,purple,white,1.5)
+      if(selected)icon('check',x+6,cy+6,10,white)
+    }
+    const label='手牌 '+face(k),tap=()=>pick(k)
+    hit(label,x-2,cy-2,at.w+5,at.h+5,tap)
+    if(active&&c.tool!=='gift'&&!reason(g,k)){
+      const direct=k!=='gift'
+      grab(ui,c,k,at,{label,tap,refresh,verb:direct?'使用':'选牌',release(){
+        if(direct)use(k)
+        else set(k)
+        return direct
+      }})
+    }
   }
   y+=handH+gap
   if(clock){
@@ -485,5 +505,6 @@ export function fuse(ui,g,id,act,local,refresh,a){
   }
   if(!dealing)controls(ui,g,id,y,buttonH,c,set,use,frame.drawn)
   flights(ui,frame)
+  raised?.()
   return y+buttonH+6
 }

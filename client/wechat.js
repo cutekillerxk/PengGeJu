@@ -123,16 +123,17 @@ wx.onKeyboardConfirm?.(completeInput)
 wx.onKeyboardComplete?.(completeInput)
 
 let click
-const sound = sounds(() => wx.createWebAudioContext(), () => {
+const sound = sounds(() => wx.createWebAudioContext(), volume => {
   attempt(() => {
     if (!click) {
       click = wx.createInnerAudioContext()
       click.src = 'assets/click.wav'
     }
     if (!click.paused) click.stop()
+    click.volume = volume
     click.play()
   })
-})
+}, () => attempt(() => click?.stop()))
 
 // A fixed cover prevents private cards and secret words appearing in previews.
 function shareCard({ title, query }) {

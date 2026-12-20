@@ -1,6 +1,6 @@
 import { classify, beats } from '../server/games/ddz-combo.js'
 import { ink, yellow, white } from './draw.js'
-import { dealAt, path, paintCard, selectionLift } from './physical.js'
+import { dealAt, path, slide, paintCard, selectionLift } from './physical.js'
 
 const paper = '#fffbee'
 const mint = '#a1f3d7'
@@ -28,6 +28,7 @@ function wash(ctx, y, h, ...colors) {
 
 // The hills sit behind a curved brass rail. All art is drawn at screen resolution.
 function scenery(ui, w, h, horizon) {
+  if(ui.themeSky?.(w,h,horizon))return
   const { ctx:c, line, box, dot, path } = ui
   const r = Math.min(24, h * .06)
   c.save()
@@ -171,6 +172,7 @@ function card(ui, value, x, y, w, h, gap, up = false, stacked = false, display =
   box(x, y + 2, w, h, corner, '#092e31a0', null)
   box(x, y, w, h, corner, up ? '#fff3b9' : '#fffdf6', up ? '#ffb926' : '#172c40', up ? 2.4 : 1.3)
   if (!value) {
+    if(ui.themeBack?.(x,y,w,h,corner))return
     box(x+2, y+2, w-4, h-4, corner-1, ui.backColor||'#c54639', null)
     box(x+4, y+4, w-8, h-8, corner-2, null, gold, .75)
     pip(c, '♦', x+w/2, y+h/2, w*.43, gold)
@@ -700,7 +702,7 @@ function hand(ui, g, d, local, refresh) {
   }
   // Anchor every gesture to its initial hit rectangles. Cards rise while the
   // finger moves; passing back over a range restores the original selection.
-  let anchor, before, add, downX, downY
+  let anchor, before, add, downX, downY, lastColumn
   const choose = (from,to,base,set) => {
     const picked = new Set(base)
     for(let j=Math.min(from,to);j<=Math.max(from,to);j++){
@@ -718,6 +720,11 @@ function hand(ui, g, d, local, refresh) {
     const lower = split && (Math.abs(y-downY)<rowStep*.38 ? anchor>=boundary : y>=handTop+rowStep-lift/2)
     const shift = lower ? boundary : 0
     const column = cx(Math.floor((x-start)/step),0,(lower ? total-boundary : boundary)-1)
+    if(column+shift!==lastColumn){
+      ui.sound?.('slide')
+      lastColumn=column+shift
+    }
+    local.dragLift=cx((downY-y)*.22,0,8)
     choose(anchor,column+shift,before,add)
   }
   if(!ui.motion?.deal)ui.drag('滑动选牌',start,handTop-lift,w-2*start,ch+rowStep+lift,{
@@ -737,15 +744,17 @@ function hand(ui, g, d, local, refresh) {
         const raised=before.includes(cards[i].id)
         const top=p.y-(raised?lift:0)
         if(x<p.x||x>p.x+cw||y<top||y>top+ch) continue
-        anchor=i
+        lastColumn=anchor=i
+        ui.sound?.(raised?'drop':'lift')
         add=!raised
         choose(i,i,before,add)
         return
       }
     },
     move,
-    end(x,y) { move(x,y);anchor=null },
-    cancel() { if(anchor!=null){ local.selected=before; anchor=null; refresh() } }
+    silent:true,
+    end(x,y) { move(x,y);anchor=null;local.dragLift=0 },
+    cancel() { if(anchor!=null){ local.dragLift=0;local.selected=before; anchor=null; refresh() } }
   })
   const m=ui.motion
   // Save the *painted* location, including selection lift, for the next play.
@@ -753,7 +762,7 @@ function hand(ui, g, d, local, refresh) {
   positions.forEach((p,i)=>{
     const value=cards[i]
     const raised=local.selected.includes(value.id)
-    const y=p.y-selectionLift(ui,local,value.id,raised?lift:0)
+    const y=p.y-selectionLift(ui,local,value.id,raised?lift+(local.dragLift||0):0)
     const to={x:p.x+cw/2,y:y+ch/2,w:cw,h:ch}
     const bottom=m?.old&&!m.old.landlordId&&g.landlordId===g.turnId?
       g.bottom.findIndex(b=>b.id===value.id):-1
@@ -768,17 +777,14 @@ function hand(ui, g, d, local, refresh) {
     }
     const prior=m?.oldSlots.get(value.id)
     const f=prior&&m.old.hand.length!==total?cx((m.elapsed-55)/285,0,1):1
-    const slot=f===1?to:{
-      x:prior.x+(to.x-prior.x)*f*f*(3-2*f),y:prior.y+(to.y-prior.y)*f*f*(3-2*f),
-      w:prior.w+(cw-prior.w)*f,h:prior.h+(ch-prior.h)*f
-    }
+    const slot=f===1?to:slide(prior,to,f)
     const left=slot.x-slot.w/2,top=slot.y-slot.h/2
     const gap=f===1?p.width:prior.gap+(p.width-prior.gap)*f
     ui.slots?.set(value.id,{...slot,gap,stacked:split})
-    if(raised&&!ui.reducedMotion){
+    if((raised||f<1)&&!ui.reducedMotion){
       ui.ctx.save()
       ui.ctx.translate(slot.x,slot.y)
-      ui.ctx.rotate((i/(total-1||1)-.5)*.042)
+      ui.ctx.rotate((slot.angle||0)+(raised?(i/(total-1||1)-.5)*.042:0))
       ui.box(-slot.w/2+1,-slot.h/2+6,slot.w,slot.h,5,'#10263b54',null)
       card(ui,value,-slot.w/2,-slot.h/2,slot.w,slot.h,gap,raised,split)
       ui.ctx.restore()
