@@ -84,7 +84,9 @@ function center(ui,g,table,draw,motion){
   const labelY=cy+ch/2+20
   // Public top card only. A draw flies face down to the receiving player.
   ctx.save()
-  ctx.translate(deck.x,deck.y);ctx.rotate(deck.angle)
+  const penaltyWave=ui.highlight?.kind==='penalty'&&!ui.reducedMotion?Math.max(0,Math.min(1,(ui.now-ui.skew-ui.highlight.at)/550)):0
+  const shake=Math.sin(penaltyWave*7*Math.PI)*(1-penaltyWave)
+  ctx.translate(deck.x+shake*3,deck.y);ctx.rotate(deck.angle+shake*.08)
   pile(ui,-deck.w/2,-deck.h/2,deck.w,deck.h,motion.deckCount)
   ctx.restore()
   if(draw)ui.hit('摸牌堆',left-cw/2-5,cy-ch/2-2,cw+10,ch+9,draw)

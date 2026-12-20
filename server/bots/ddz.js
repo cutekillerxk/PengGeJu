@@ -1,3 +1,4 @@
+import { persona } from '../bot-traits.js'
 import { classify } from '../games/ddz-combo.js'
 
 // Select the policy once, before making the asynchronous request. An ordinary
@@ -94,6 +95,23 @@ export function chooseDdzAction(g, id, random = Math.random) {
     ids, ...classify(g.hand.filter(c => ids.includes(c.id))),
   }))
   const plain = options.filter(o => o.type !== 'bomb' && o.type !== 'rocket')
+  // Vary similar public choices only on a standard rule turn. A forced
+  // finish, partner support, high difficulty and model decisions take priority.
+  if(g.botLevel==='normal' && threat>3 && g.hand.length>5 &&
+      (!partner||partner.count>2) && plain.length>1){
+    const actor=g.players.find(p=>p.id===id)
+    if(actor?.bot){
+      const style=persona(actor).style
+      if(style==='bold'&&!g.lead){
+        const run=plain.find(m=>m.size>=5&&m.rank<15)
+        if(run)return play(run.ids)
+      }
+      if(style==='careful'&&g.lead){
+        const low=plain.filter(m=>m.rank<14).sort((a,b)=>a.rank-b.rank)[0]
+        if(low)return play(low.ids)
+      }
+    }
+  }
   if (g.botLevel === 'easy' || (g.botLevel === 'normal' && random() < .48)) {
     const picked = casual(g,plain,options,random)
     return picked ? play(picked.ids) : pass

@@ -76,6 +76,10 @@ test('静态试玩保留同一套游戏服务和计分逻辑，包里无登录�
 })
 
 function decide(gameId,g,id) {
+  if(gameId==='sync') {
+    if(!g.players.find(p=>p.id===id).done)return {type:g.phase,round:g.round,index:0}
+    return
+  }
   if (gameId === 'spy') {
     const p = g.players.find(p=>p.id===id)
     if (!p.alive) return
@@ -106,7 +110,7 @@ function decide(gameId,g,id) {
   return {type:g.canPass?'keep':'draw'}
 }
 
-for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4})) {
+for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4,sync:6})) {
   test(gameId+' 单机开桌、机器人推进、结算、战报、重赛和离开', async t=>{
     const p = page(gameId)
     t.after(p.close)

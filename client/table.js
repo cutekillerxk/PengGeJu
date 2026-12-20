@@ -3,6 +3,22 @@ import {ink,yellow,muted,white} from './draw.js'
 import {unoLobby} from './uno-room.js'
 import {header} from './social.js'
 import {teamNames} from './extras.js'
+import {syncLobby} from './sync.js'
+import {predictionControls,predictionResult} from './prediction.js'
+
+function roomActions(ui,s,a,y,seatLabel,options={}){
+  const {room,session}=s
+  const {button,width:w}=ui
+  const host=room.hostId===session.id
+  const showNext=!!room.next&&s.games?.length>1&&(host||room.next.open||room.next.mode==='league')
+  const report='聚会战报'+(options.count&&room.partyCount&&(!showNext||w>377)?' · '+room.partyCount+' 局':'')
+  const count=showNext?3:2
+  const width=(w-9-9*(count-1))/count
+  const size=showNext&&w<360?13:14
+  button(seatLabel,3,y,width,options.height||38,()=>a.open('seating'),options.invited?yellow:'#ccf3e8',{size})
+  button(report,12+width,y,width,options.height||38,()=>a.open('party'),options.guest?yellow:white,{size})
+  if(showNext)button('下一局玩什么',21+2*width,y,width,options.height||38,()=>a.open('next'),room.next.open?yellow:'#dfd3ff',{size})
+}
 
 function chipsLabel(room,id){
   return room.loans?.some(l=>l.lenderId===id && l.status==='pending')?'借筹码 · 待确认':
@@ -79,6 +95,7 @@ function lobby(ui,s,a,info,host,me,y){
       y+=77
     }
   }
+  if(typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room.gameId==='sync')y=syncLobby(ui,s,a,host,y)
   const seats=room.players, online=seats.filter(p=>p.online && p.seated)
   if(ENABLE_POKER&&room.gameId==='poker'){
     const blind=room.smallBlind??10
@@ -102,15 +119,13 @@ function lobby(ui,s,a,info,host,me,y){
   }else{
     const waiting=seats.filter(p=>p.queue).length
     const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.invited?'查看邀请':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'上桌与观战':'观战中 · 上桌'
-    const half=(w-16)/2
-    button(label,3,y,half,36,()=>a.open('seating'),me?.invited?yellow:'#ccf3e8',{size:14})
-    button('聚会战报'+(room.partyCount?' · '+room.partyCount+' 局':''),half+12,y,half,36,()=>a.open('party'),white,{size:14})
+    roomActions(ui,s,a,y,label,{height:36,count:true,invited:me?.invited})
     y+=52
     text('已准备  '+ready+' / '+online.length+(waiting?' · '+waiting+' 排队':''),6,y+13,14,ink,800,'left',w-134)
   }
   const count=seats.filter(p=>p.bot).length
   const canAdd=host&&info.practiceSize&&(room.gameId!=='spy'||room.spyPractice)
-  if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd){
+  if((ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd){
     const label=offline?'机器人设置':count?'机器人 × '+count:'添加机器人'
     box(w-121,y-4,117,34,12,'#c9f1e3',null)
     icon('robot',w-101,y+13,18)
@@ -121,12 +136,13 @@ function lobby(ui,s,a,info,host,me,y){
   const cols=seats.length>6||w>=456?3:2
   const cell=(w-6-(cols-1)*8)/cols
   const compact=cell<135
-  const rowH=compact?95:73
+  const hasTitles=seats.some(p=>p.flair?.title)
+  const rowH=(compact?95:73)+(hasTitles?17:0)
   for(const [i,p] of seats.entries()){
     const x=2+i%cols*(cell+8),top=y+Math.floor(i/cols)*rowH
     const owner=p.id===room.hostId, mine=p.id===me?.id
     const cx=compact?x+cell/2:x+28,cy=top+(compact?25:32)
-    const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
+    const status=offline&&mine?'玩家':!p.online?'离线':p.queue?'排队 #'+p.queue:!p.seated?(owner?'房主观战':'观战'):owner?'房主':(ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&p.bot?'机器人':p.ready?'已准备':'未准备'
     box(x,top,cell,rowH-8,15,mine?'#fff3c8':p.online?white:'#eeedea',mine?'#edb741':'#e8e3d9',1.4)
     ui.avatar(p.avatar,cx,cy,compact?36:40)
     ui.seat(p.id,cx,cy,20)
@@ -135,6 +151,7 @@ function lobby(ui,s,a,info,host,me,y){
     const score=ENABLE_POKER&&p.chips!=null?' · '+p.chips:p.played?' · '+(p.score>0?'+':'')+p.score:''
     const team=typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&p.team?teamNames[p.team-1]+' · ':''
     text(team+status+score,left,top+(compact?73:43),12,p.ready&&p.online?'#08795b':muted,600,pos,avail)
+    if(p.flair?.title)text(p.flair.title,left,top+(compact?91:60),12,'#674696',800,pos,avail)
     if(offline&&!mine)hit('互动 '+p.name,x,top,cell,rowH-8,()=>a.react(p.id))
     else if(host&&!mine){
       for(let j=0;j<3;j++)ui.dot(x+cell-17+j*4,top+9,1.2,muted)
@@ -148,7 +165,7 @@ function lobby(ui,s,a,info,host,me,y){
     else text('本桌筹码和补码已用完，可返回游戏厅重新开桌',w/2,y+16,13,muted,600,'center',w-8)
     return y+56
   }
-  const missing=online.length<info.min?'还差 '+(info.min-online.length)+' 人'+((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd?'，可添加机器人':''):
+  const missing=online.length<info.min?'还差 '+(info.min-online.length)+' 人'+((ENABLE_SPY_PRACTICE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&canAdd?'，可添加机器人':''):
     typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'&&online.length%2?'双人组队，请补齐或减少一人':
     !online.some(p=>!p.bot)?'请至少安排一位真人上桌':
     !offline&&ready<online.length?'等待 '+(online.length-ready)+' 位朋友准备':''
@@ -190,6 +207,7 @@ export function table(ui,s,a) {
     const next=room.players.filter(p=>p.online && p.seated)
     const ok=next.length>=info.min && (room.gameId!=='fuse'||!(next.length%2)) && next.every(p=>p.ready) && next.some(p=>!p.bot)
     if(s.offline)return soloFinish(ui,room,a,me,y,ok)
+    y=predictionResult(ui,room,y)
     if(ENABLE_POKER&&room.gameId==='poker'){
       const label=chipsLabel(room,me.id)
       button(label,3,y,w-9,39,()=>a.open('chips'),label.includes('确认')?yellow:'#c3f4df',{size:15})
@@ -206,18 +224,17 @@ export function table(ui,s,a) {
       button('回到房间',3,y,w*.45,47,()=>a.send({type:'lobby'}),white)
       button(ok?'再来一局':'安排座位',w*.45+15,y,w*.55-21,47,()=>ok?a.send({type:'start',serial:room.serial,settingsVersion:room.settingsVersion}):a.open('seating'),yellow)
     }else{
-      button(ENABLE_POKER&&me?.busted?'继续观战':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局安排':'申请上桌',3,y,w*.48-7,47,()=>a.open('seating'),white)
-      button('聚会战报',w*.48+7,y,w*.52-13,47,()=>a.open('party'),yellow)
+      const seatLabel=ENABLE_POKER&&me?.busted?'继续观战':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局安排':'申请上桌'
+      roomActions(ui,s,a,y,seatLabel,{height:47,guest:true})
     }
     y+=60
     if(host){
-      button('上桌与观战',3,y,w*.45,38,()=>a.open('seating'),'#ccf3e8',{size:14})
-      button('聚会战报',w*.45+15,y,w*.55-21,38,()=>a.open('party'),white,{size:14})
+      roomActions(ui,s,a,y,'上桌与观战')
       y+=53
     }
   }else if(!s.offline&&!me?.playing){
-    button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局已上桌':'申请下一局上桌',3,y,w-9,42,()=>a.open('seating'),'#ccf3e8')
-    y+=52
+    const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'排队第 '+me.queue+' 位':me?.seated?'下局已上桌':'申请下一局上桌'
+    y=predictionControls(ui,s,a,y,label)
   }
   return y
 }

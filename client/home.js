@@ -1,3 +1,4 @@
+import {paintFrame} from './wardrobe.js'
 import {ink,yellow,muted,white} from './draw.js'
 
 function hero(ui,w,y,narrow,open,practice) {
@@ -52,7 +53,7 @@ function hero(ui,w,y,narrow,open,practice) {
   const showIcon=bW>=bSize*5+18
   button('创建房间',inset,bY,bW,bH,()=>open('create'),ink,{color:white,icon:showIcon&&'plus',size:bSize})
   button('加入房间',inset+bW+gap,bY,bW,bH,()=>open('join'),white,{icon:showIcon&&'enter',size:bSize})
-    if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&practice)button('单人陪练',inset+2*(bW+gap),bY,bW,bH,()=>open('practice'),'#92ebc9',{icon:showIcon&&'robot',size:bSize})
+    if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice)button('单人陪练',inset+2*(bW+gap),bY,bW,bH,()=>open('practice'),'#92ebc9',{icon:showIcon&&'robot',size:bSize})
   return y+h
 }
 
@@ -167,6 +168,7 @@ export function home(ui,state,actions) {
   const right=w-(mobile?16:22)
   const nameWidth=mobile?0:Math.min(117,[...profile.name].length*16+12)
   avatar(profile.avatar,right-nameWidth,cy,mobile?35:45)
+  paintFrame(ui,right-nameWidth,cy,mobile?17.5:22.5,state.account?.growth?.look?.frame)
   if(!mobile)text(profile.name,w,cy,16,ink,700,'right',nameWidth-9)
   hit('编辑个人资料',right-nameWidth-22,cy-24,nameWidth+46,48,()=>open('profile'))
   const sx=right-nameWidth-(mobile?48:66)
@@ -194,15 +196,15 @@ export function home(ui,state,actions) {
   const count=games.length
   if(mobile&&count>=4){
     const first=head+31,cardW=(w-gap)/2
-    const reserve=count%2?gap+116:18
-    const cardH=Math.floor(Math.max(126,Math.min(cardW*.73+54,(ui.height-first-gap-reserve)/2)))
     const rows=Math.floor(count/2)
+    const reserve=count%2?gap+116:18
+    const cardH=Math.floor(Math.max(126,Math.min(cardW*.73+54,(ui.height-first-gap*(rows-1)-reserve)/rows)))
     games.slice(0,rows*2).forEach((item,i)=>smallTile(ui,item,(i%2)*(cardW+gap),first+Math.floor(i/2)*(cardH+gap),cardW,cardH,open))
     const tail=first+rows*(cardH+gap)
     if(count%2)tile(ui,games.at(-1),0,tail,w,96,true,open)
     return tail+(count%2?116:6)
   }
-  const cols=count>4&&w<940?3:Math.max(2,count)
+  const cols=count>=6||count>4&&w<940?3:Math.max(2,count)
   const cardW=mobile?w:Math.floor((w-gap*(cols-1))/cols)
   const cardH=mobile?Math.min(115,Math.max(94,Math.round(w*.29))):Math.round(Math.min(w*.307,cardW*.885))
   const first=head+(mobile?32:43)

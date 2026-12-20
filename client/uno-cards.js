@@ -83,7 +83,7 @@ export function face(ui,card,x,y,w,h,state='normal') {
 export function pile(ui,x,y,w,h,count) {
   const {box,line,dot,text}=ui
   for(let i=2;i>=0;i--)box(x-2.2*i,y+2*i,w,h,9,'#fffdfd','#655d943b',1.3)
-  box(x+2,y+2,w-4,h-4,8,gradient(ui,y,h,'#9480f7','#5c4dda'),null)
+  box(x+2,y+2,w-4,h-4,8,ui.backColor||gradient(ui,y,h,'#9480f7','#5c4dda'),null)
   box(x+5,y+5,w-10,h-10,6,null,'#ffffff7f',1.2)
   const cx=x+w*.5, cy=y+h*.39
   ui.ctx.save()

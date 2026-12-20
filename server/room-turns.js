@@ -14,7 +14,7 @@ export function applyAction(room, id, action, now) {
   games.get(gameId).engine.act(game, id, action, now)
   // Preserve the original time budget across concurrent confirmations and
   // skills on the same draw. A skill can grant extra time without a new turn.
-  const shared = gameId==='spy' && ['reveal','vote'].includes(phase) && game.phase===phase
+  const shared = game.phase===phase && (gameId==='sync'||gameId==='spy'&&['reveal','vote'].includes(phase))
   const sameDraw = gameId==='fuse' && phase==='play' && game.phase===phase && turn===game.turn
   if (!shared) {
     game.clockMs = sameDraw && game.clockMs ? game.clockMs + game.deadline - deadline :

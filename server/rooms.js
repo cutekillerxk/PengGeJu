@@ -4,6 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { send, requireValid, RequestError } from './room-protocol.js'
 import * as spy from './games/spy.js'
 import * as poker from './games/poker.js'
+import { applySyncSettings, syncSettingsView } from './games/sync.js'
+import { scheduleReply, flushReply } from './bots/personality.js'
 import {teamsFor,assignTeams} from './fuse-teams.js'
 import {pokerInfo,buyIn,pokerLoan,clearPending,loanView,restorePokerBots} from './poker-table.js'
 import { hasFullhouse } from './bots/poker.js'
@@ -11,6 +13,8 @@ import { hasDouzero } from './bots/douzero.js'
 import { openSpyLibrary, LibraryError } from './spy-library.js'
 import { createPartyService } from './party.js'
 import { enroll, watch, seating } from './seating.js'
+import { clearPoll, nextPlan, nextRequest } from './next-round.js'
+import { predict, predictionView } from './prediction.js'
 import { giftKind, reactionCooldown } from './reaction-types.js'
 import { createRuntime, MAINTENANCE_MS } from './runtime.js'
 import { games, deal, profile } from './game-registry.js'
@@ -75,7 +79,7 @@ function setBots(room, count) {
 }
 
 function broadcast(room, now) {
-  const { code, hostId, gameId, players, game, seats, settingsVersion } = room
+  const { gameId, players, game } = room
   // A voluntary exit removes the seat immediately. A disconnected phone
   // retains its seat, clock and right to reconnect. All-ins reach showdown.
   if(gameId==='poker' && game && !room.restoreAt){
@@ -86,19 +90,27 @@ function broadcast(room, now) {
   if (game) room.party.observe(room,now)
   settle(room, now)
   room.store?.mark(room)
+  sendViews(room, now)
+}
+
+function sendViews(room, now, only) {
+  const { code, hostId, gameId, players, game, seats, settingsVersion } = room
   const {seated,queue} = plan(room)
   const teams=gameId!=='fuse'?null:game?Object.fromEntries(game.players.map(p=>[p.id,p.team])):
     teamsFor(room,players.filter(p=>seated.has(p.id)&&isOnline(p)))
   const info = players.map(player => ({
     ...(teams ? {team:teams[player.id]??null}:{}),
+    ...(player.flair ? {flair: player.flair} : {}),
     ...profile(player), online: isOnline(player), ready: player.ready, playing: seats.has(player.id),
     seated:seated.has(player.id), queue:queue.get(player.id)||0, invited:!!player.invited,
     score: 0, ...player.scores?.[gameId], ...pokerInfo(room,player),
   }))
+  const next = nextPlan(room, games)
   // Generate each view independently. Tokens, private cards and role assignments
   // must never be included in a shared snapshot.
-  for (const { id, client } of players) {
-    if (!client) continue
+  for (const player of players) {
+    const { id, client } = player
+    if (!client || only && only !== player) continue
     const view = game ? games.get(gameId).engine.view(game, id) : null
     if (view) {
       if (gameId === 'ddz') {
@@ -117,6 +129,9 @@ function broadcast(room, now) {
       type: 'state', now,
       room: { code, hostId, gameId, players: info, game: view, uno: room.uno, settingsVersion,
         serial:room.serial, botLevel:room.botLevel, rotation:room.rotation, partyCount:room.party.count(room),
+        ...(next ? {next:{...next, mine:room.nextVotes?.get(id) ?? null}} : {}),
+        prediction:predictionView(room,player),
+        ...(gameId === 'sync' ? {syncSettings:syncSettingsView(room,id)} : {}),
         ...(gameId === 'spy' ? {spySettings: id === hostId ? room.spySettings :
           {...room.spySettings, packId:'', packName:''}} : {}),
         ...(room.spyPractice ? {spyPractice:true} : {}),
@@ -128,6 +143,13 @@ function broadcast(room, now) {
 }
 
 function onHostChange(room) {
+  if (room.syncSettings) {
+    delete room.syncSettings
+    if (room.gameId === 'sync') {
+      room.settingsVersion++
+      if (!room.game) resetLobby(room)
+    }
+  }
   // A custom word pack belongs to its creator. The dealt pair stays valid.
   if (!room.spySettings.custom) return
   room.spySettings = defaultWords()
@@ -136,6 +158,7 @@ function onHostChange(room) {
 }
 
 function resetLobby(room) {
+  clearPoll(room)
   room.game = null
   room.match = null
   room.scored = null
@@ -143,6 +166,25 @@ function resetLobby(room) {
   room.seats.clear()
   room.players = fitBots(room)
   for (const player of room.players) player.ready = player.bot || (player.id === room.hostId && !!player.order)
+}
+
+// A smaller table keeps overflow in order. Only explicit spectators and
+// players with an empty poker stack sit out of the next seating plan.
+function changeGame(room, gameId) {
+  if (room.gameId !== gameId) {
+    if(room.gameId==='poker')clearPending(room)
+    room.levels??={}
+    room.levels[room.gameId]=room.botLevel
+    room.botLevel=room.levels[gameId]??(gameId==='poker'?'hard':'normal')
+    room.handNumber = 0
+    room.spyPractice = false
+    room.spySettings = defaultWords()
+    room.settingsVersion++
+    for (const p of room.players) p.invited=false
+  }
+  room.gameId = gameId
+  if(gameId==='poker')for(const p of room.players)if(pokerInfo(room,p).busted)watch(p)
+  resetLobby(room)
 }
 
 function checkVersion(room, request) {
@@ -180,6 +222,7 @@ function start(room, now) {
   requireValid(seated.every(p => p.ready), '还有玩家没有准备')
   const handNumber = room.handNumber + 1
   room.game=deal(room,seated,handNumber,now)
+  clearPoll(room)
   room.game.clockMs = Math.max(0,room.game.deadline - now)
   room.timeoutDecision = null
   room.serial++
@@ -222,7 +265,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       store.remove(room.code)
       continue
     }
-    Object.assign(room,{meter,party,library,store,botJobs:[]})
+    Object.assign(room,{meter,party,library,store,botJobs:[],nextIds:[...enabled]})
     // Legacy two-pile deals cannot resume with a different roster and deck.
     if(room.gameId==='fuse'&&room.game?.piles)resetLobby(room)
     if (room.game?.phase==='ended') settle(room,clock())
@@ -300,6 +343,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     do { newCode = String(randomInt(100000, 1000000)) } while (rooms.has(newCode))
     const room = {
       code: newCode, gameId, hostId: player.id, players: [player], seats: new Set(),
+      nextIds: [...enabled],
       library, spySettings: defaultWords(),
       game: null, handNumber: 0, botJobs: [], party, meter, store, spyPractice,
       tail:0, serial:0, decision:0, rotation:false, botLevel:gameId==='poker'?'hard':'normal',levels:{},smallBlind:10,
@@ -393,6 +437,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       requireValid(player.lastReact == null || now - player.lastReact >= reactionCooldown, '稍等一下再发吧')
       player.lastReact = now
       for (const p of room.players) send(p.client, { type, kind, id: player.id, targetId: targetId ?? null })
+      scheduleReply(room,request,player,now)
       return
     }
     if (type === 'extend') {
@@ -404,7 +449,19 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       g.clockMs = (g.clockMs || before - now) + (g.deadline - before)
       return broadcast(room, now)
     }
-    if (type === 'leave') {
+    if (type === 'predict') {
+      predict(room, player, request, now)
+      room.store?.mark(room)
+      return sendViews(room, now, player)
+    }
+    if (type === 'next') {
+      const candidate = nextRequest(room, player, request, games)
+      if (candidate) {
+        if (candidate.ready) start(room, now)
+        else if (candidate.id !== room.gameId || room.game) changeGame(room, candidate.id)
+        else clearPoll(room)
+      }
+    } else if (type === 'leave') {
       if(room.gameId==='poker')clearPending(room,identity(player))
       sessions.remove(room, player)
       if (!room.players.some(p => !p.bot)) return drop(room)
@@ -504,6 +561,11 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
         return libraryRequest(room, player, request, now)
       } else if (type === 'settings') {
         updateSettings(room, request)
+      } else if (type === 'syncSettings') {
+        requireValid(!room.game&&room.gameId==='sync'&&request.settingsVersion===room.settingsVersion,'请在默契大考验等待区调整设置')
+        applySyncSettings(room,request)
+        room.settingsVersion++
+        resetLobby(room)
       } else if (type === 'bots') {
         checkVersion(room,request)
         setBots(room, request.count)
@@ -513,24 +575,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
         checkVersion(room,request)
         requireValid(!room.game, '请先返回大厅')
         requireValid(enabled.has(request.gameId), '此游戏当前未开放')
-        if (room.gameId !== request.gameId) {
-          if(room.gameId==='poker')clearPending(room)
-          room.levels??={}
-          room.levels[room.gameId]=room.botLevel
-          room.botLevel=room.levels[request.gameId]??(request.gameId==='poker'?'hard':'normal')
-          room.handNumber = 0
-          room.spyPractice = false
-          room.spySettings = defaultWords()
-          room.settingsVersion++
-          const overflow=seating(room,games.get(request.gameId).max).queue
-          for (const p of room.players) {
-            p.invited=false
-            if (overflow.has(p.id)) watch(p)
-          }
-        }
-        room.gameId = request.gameId
-        if(room.gameId==='poker')for(const p of room.players)if(pokerInfo(room,p).busted)watch(p)
-        resetLobby(room)
+        changeGame(room, request.gameId)
       } else if (type === 'kick' || type === 'transfer') {
         requireValid(!room.game, '仅在大厅可执行此操作')
         const target = room.players.find(p => p.id === request.id)
@@ -607,6 +652,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     const saveAll=store && now-checkpoint>=30_000
     if (saveAll) checkpoint=now
     for (const room of rooms.values()) {
+      flushReply(room,now)
       if (settlementRetry.has(room)) {
         if (now>=settlementRetry.get(room)) broadcast(room,now)
         if (settlementRetry.has(room)) continue

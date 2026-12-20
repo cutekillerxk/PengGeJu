@@ -1,4 +1,6 @@
 import { gameSpecs } from './game-specs.js'
+import * as sync from './games/sync.js'
+import { syncAction } from './bots/sync.js'
 import * as spy from './games/spy.js'
 import * as uno from './games/uno.js'
 import * as ddz from './games/ddz.js'
@@ -27,6 +29,10 @@ const defaults = {
 }
 
 const adapters = {
+  sync: {
+    engine:sync, bot:syncAction, allowExtend:()=>false,
+    options:room=>room.syncSettings||{},
+  },
   spy: {
     engine:spy, bot:(view,id)=>view.practice ? spyAction(view,id) : null,
     allowExtend:()=>false,

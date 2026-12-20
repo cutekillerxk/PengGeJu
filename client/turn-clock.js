@@ -4,6 +4,11 @@ import {ink,white} from './draw.js'
 // The deadline determines eligibility. The duration is only a scale for the
 // bar, including actual extra seconds and any cap imposed by a timed round.
 function task(id,g){
+  if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&id==='sync'){
+    if(g.phase==='answer')return [25,'选出你的答案','后本题弃权','超时，本题弃权']
+    if(g.phase==='predict')return [15,'猜全桌票数最高的选项','后放弃预测','超时，本题未预测']
+    return [10,'等待本题结束','后继续','']
+  }
   if((typeof ENABLE_FUSE==='undefined'||ENABLE_FUSE)&&id==='fuse'){
     if(g.phase==='rescue')return [6,'救援搭档','后搭档出局','未救援，搭档出局']
     if(g.phase==='route')return [10,'选择放回位置','后随机放回','已随机放回']

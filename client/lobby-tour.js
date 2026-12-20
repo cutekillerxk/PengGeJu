@@ -8,7 +8,7 @@ export function tourSteps(games) {
     {target:'创建房间',title:'你来组局',icon:'plus',color:'#ffda69',lines:['选好游戏，把邀请或房号发给朋友。','想换游戏，大家留在原房间就行。']},
     {target:'加入房间',title:'朋友开好房了？',icon:'enter',color:'#cabaff',lines:['输入朋友发来的 6 位房号。','点邀请链接进来，房号会自动填好。']},
   ]
-  if ((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE) && games.some(g=>g.practiceSize)) {
+  if ((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC) && games.some(g=>g.practiceSize)) {
     steps.push({target:'单人陪练',title:'一个人也能试一局',icon:'robot',color:'#93ebce',
       lines:['选好游戏，机器人会自动补位。',ENABLE_SPY_PRACTICE?'卧底测试局会显示文字线索。':ENABLE_SPY&&games.some(g=>!g.practiceSize)?'谁是卧底需要真人朋友一起玩。':'先练练手，熟悉出牌和操作。']})
   }

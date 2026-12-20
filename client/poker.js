@@ -1,7 +1,7 @@
 import {ink,white,muted,yellow} from './draw.js'
 import {dealAt} from './physical.js'
 import {boardReady,community,pocket,stock} from './poker-physical.js'
-import {arena,clamp,cumulative,faceButton,flight,gold,key,minSurface,mint,paper,rose,sea,signed,status} from './card-table.js'
+import {arena,clamp,cumulative,faceButton,gold,key,minSurface,mint,paper,rose,sea,signed,status} from './card-table.js'
 
 const STREETS={preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',ended:'结算'}
 const initial=p=>p.startStack??(p.stack+p.total-p.won)
@@ -72,7 +72,7 @@ function card(ui,code,x,y,w,h,hidden=false) {
   box(x,y+2,w,h,r,'#15193332',null)
   box(x,y,w,h,r,paper,'#27294622',1.1)
   if(hidden){
-    box(x+3,y+3,w-6,h-6,r*.7,'#505096',null)
+    box(x+3,y+3,w-6,h-6,r*.7,ui.backColor||'#505096',null)
     if(w>18)box(x+6,y+6,w-12,h-12,r*.5,null,'#c9c9e5',1.2)
     pip(ctx,'d',x+w*.5,y+h*.5,w*.41,'#ddd5ff')
     return
@@ -164,12 +164,7 @@ function board(ui,g,table,odds){
   const font=Math.min(h>155?20:17,Math.floor((2*spread-34)/(2.4+String(g.pot).length*.64)))
   stock(ui,card,x+spread,potY,clamp((center-ch/2-potY-2)*1.22,14,24))
   ui.cardDest={x,y:center}
-  const seat=id=>table.seats.find(s=>s.p.id===id)||{x:41,y:table.bottom+43}
-  const origin=seat(g.lastEvent?.id)
-  const collected=['call','raise','allIn'].includes(g.lastEvent?.type)
-  if(collected&&g.phase!=='ended'&&ui.tween<1){
-    flight(ui,origin,x-spread+5,potY,()=>chip(ui,0,0,8))
-  }
+  ui.potPoint={x:x-spread+5+ui.ox,y:potY+ui.oy}
   for(let k=0;k<3;k++)chip(ui,x-spread+5,potY+4-k*3,8,k===1?'#ff836e':gold)
   text('底池 '+g.pot,x,potY,font,gold,900,'center',w-53,.25)
   for(let i=0;i<5;i++){
@@ -187,17 +182,6 @@ function board(ui,g,table,odds){
     const detail=odds?'按现在跟注后的底池计算':g.phase==='ended'?'第 '+g.handNumber+' 局':active+' 人在局   ·   本轮 '+g.currentBet
     box(x-69,labelY+14,138,23,12,'#092e342b',null)
     text(detail,x,labelY+25,11,white,600,'center',132)
-  }
-  if(g.phase==='ended'&&ui.tween<1){
-    ui.ctx.save()
-    ui.ctx.globalAlpha=Math.min(1,(1-ui.tween)*3)
-    for(const winner of g.winners){
-      const to=seat(winner.id)
-      flight(ui,{x,y:potY},to.x,to.y,()=>{
-        for(let j=0;j<3;j++)chip(ui,0,-j*4,8,j===1?'#ff836e':gold)
-      })
-    }
-    ui.ctx.restore()
   }
 }
 

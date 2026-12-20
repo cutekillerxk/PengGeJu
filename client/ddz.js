@@ -171,10 +171,10 @@ function card(ui, value, x, y, w, h, gap, up = false, stacked = false, display =
   box(x, y + 2, w, h, corner, '#092e31a0', null)
   box(x, y, w, h, corner, up ? '#fff3b9' : '#fffdf6', up ? '#ffb926' : '#172c40', up ? 2.4 : 1.3)
   if (!value) {
-    box(x+2, y+2, w-4, h-4, corner-1, '#c54639', null)
+    box(x+2, y+2, w-4, h-4, corner-1, ui.backColor||'#c54639', null)
     box(x+4, y+4, w-8, h-8, corner-2, null, gold, .75)
     pip(c, '♦', x+w/2, y+h/2, w*.43, gold)
-    pip(c, '♦', x+w/2, y+h/2, w*.18, '#c54639')
+    pip(c, '♦', x+w/2, y+h/2, w*.18, ui.backColor||'#c54639')
     return
   }
   const color = ['♥','♦'].includes(value.suit) || value.rank === 17 ? red : ink
@@ -463,7 +463,7 @@ export function replyStatus(combo, lead) {
 }
 
 // Keep every streak behind the played cards and inside the public layout.
-function impact(ui,mid,cy,width,height,lane,room){
+function impact(ui,mid,cy,width,height,lane,room,rocket){
   if(ui.reducedMotion || !ui.feedback?.boom || !(ui.tween<1))return
   const t=ui.tween
   const {ctx,line,dot}=ui
@@ -473,6 +473,32 @@ function impact(ui,mid,cy,width,height,lane,room){
   if(rx<=0||ry<=0)return
   ctx.save()
   ctx.globalAlpha=1-t*t
+  if(rocket){
+    // Two boosters rise along the sides of the actual trick. The centre
+    // of the lane stays clear so ranks remain visible all the way up.
+    for(const sign of [-1,1]){
+      ctx.save()
+      ctx.translate(mid+sign*rx,cy+ry*(1-2*t))
+      ctx.rotate(sign*.19)
+      const k=Math.min(1,ry/35)
+      ctx.scale(k,k)
+      line([-5,9,0,19+4*Math.sin(25*t),5,9],ink,1.4,gold)
+      line([-6,0,-11,9,-4,7,4,7,11,9,6,0],ink,1.3,'#fc8461')
+      line([-6,2,-5,-7,0,-14,5,-7,6,2,4,9,-4,9,-6,2],ink,1.6,paper)
+      dot(0,-2,3.4,'#64d9fa',ink,1.3)
+      ctx.restore()
+    }
+  }else{
+    ctx.beginPath()
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12,amp=i%2?.67:1.13
+      const x=mid+rx*amp*Math.cos(a),y=cy+ry*amp*Math.sin(a)
+      if(!i)ctx.moveTo(x,y)
+      else ctx.lineTo(x,y)
+    }
+    ctx.closePath();ctx.fillStyle='#f87246';ctx.fill()
+    ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke()
+  }
   for(let i=0;i<18;i++){
     const angle=i*Math.PI/9
     const x=Math.cos(angle)*rx,y=Math.sin(angle)*ry
@@ -540,7 +566,7 @@ function tableau(ui,g,d,meId,selected,combo,a) {
   const x = mid-width/2+sidebar/2
   const y = ty-(high+(sidebar?0:23))/2
   const bomb=lead.type==='bomb'||lead.type==='rocket'
-  if(bomb)impact(ui,mid,ty,width,high,lane,free)
+  if(bomb)impact(ui,mid,ty,width,high,lane,free,lead.type==='rocket')
   const moving=ui.motion?.old&&g.lastAction?.cards?.length&&g.lastAction.id===lead.id
   lead.cards.forEach((value,i)=>{
     const to={x:x+gap*i+cw/2,y:y+high/2,w:cw,h:high}
@@ -749,7 +775,14 @@ function hand(ui, g, d, local, refresh) {
     const left=slot.x-slot.w/2,top=slot.y-slot.h/2
     const gap=f===1?p.width:prior.gap+(p.width-prior.gap)*f
     ui.slots?.set(value.id,{...slot,gap,stacked:split})
-    card(ui,value,left,top,slot.w,slot.h,gap,raised,split)
+    if(raised&&!ui.reducedMotion){
+      ui.ctx.save()
+      ui.ctx.translate(slot.x,slot.y)
+      ui.ctx.rotate((i/(total-1||1)-.5)*.042)
+      ui.box(-slot.w/2+1,-slot.h/2+6,slot.w,slot.h,5,'#10263b54',null)
+      card(ui,value,-slot.w/2,-slot.h/2,slot.w,slot.h,gap,raised,split)
+      ui.ctx.restore()
+    }else card(ui,value,left,top,slot.w,slot.h,gap,raised,split)
     if(f<1)return
     p.available=true
     hit('选牌 '+title(value)+' #'+(i+1),left,top,p.width,p.height,

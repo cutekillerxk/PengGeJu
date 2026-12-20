@@ -142,6 +142,41 @@ class BackupTest(unittest.TestCase):
         self.accounts.commit()
         self.cli(self.root,'--automatic',ok=False)
 
+    def test_wardrobe_and_pending_awards_survive_restore(self):
+        self.accounts.executescript("""
+            PRAGMA user_version=3;
+            CREATE TABLE account_labels(uid TEXT PRIMARY KEY);
+            CREATE TABLE account_label_history(uid TEXT);
+            CREATE TABLE account_label_batches(batch TEXT PRIMARY KEY);
+            CREATE TABLE account_looks(uid TEXT PRIMARY KEY, frame TEXT);
+            CREATE TABLE account_gatherings(match_id TEXT PRIMARY KEY, gathering TEXT);
+            CREATE TABLE account_achievements(uid TEXT, badge TEXT);
+        """)
+        self.accounts.execute("INSERT INTO account_looks VALUES (?,'leaf')", (ALICE,))
+        self.accounts.execute("INSERT INTO account_achievements VALUES (?,'actor')", (BOB,))
+        self.accounts.execute("INSERT INTO account_gatherings VALUES (?,?)", ('a'*32,'f'*20))
+        self.accounts.commit()
+        job = read(self.root / self.retry)
+        job['gameId'] = 'sync'
+        job['gathering'] = 'a' * 20
+        job['rows'][0]['feats'] = ['prophet']
+        (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')
+        saved = self.take()
+        target = self.base / 'restored-growth'
+        self.cli('--restore',saved,target)
+        self.assert_data(target)
+        self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_looks'), [(ALICE, 'leaf')])
+        self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_achievements'), [(BOB, 'actor')])
+        self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_gatherings'), [('a'*32,'f'*20)])
+        job['rows'][0]['feats'] = ['untrusted']
+        (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')
+        self.cli(self.root,'--automatic',ok=False)
+        job['rows'][0]['feats'] = []
+        (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')
+        self.accounts.execute('DROP TABLE account_looks')
+        self.accounts.commit()
+        self.cli(self.root,'--automatic',ok=False)
+
     def test_corrupt_database_and_changed_retry_are_rejected(self):
         saved = self.take()
         for name in (DBS[0],DBS[1],self.retry):

@@ -13,6 +13,7 @@ const specs = [
   ['ddz', '斗地主', 3, 3, 3],
   ['poker', '德州扑克', 2, 9, 6],
   ['fuse', '拆弹搭档', 4, 10, 4],
+  ['sync', '默契大考验', 3, 12, 6],
 ]
 
 test('大厅描述与服务器注册项一致，公共元数据不包含引擎或策略', () => {
@@ -97,7 +98,7 @@ test('开局适配保留卧底词源、轮庄、房规、筹码、盲注和双�
 
 test('胜场、斗地主净分与德州实际带入额分开计算，平局不触发负方让位', () => {
   const hand = { winnerIds: ['p0'] }
-  for (const id of ['spy', 'uno', 'fuse']) {
+  for (const id of ['spy', 'uno', 'fuse', 'sync']) {
     const game = games.get(id)
     const changes = ['p0','p1'].map(id => game.score(hand, { id }))
     assert.deepEqual(changes, [1, 0])
@@ -112,15 +113,15 @@ test('胜场、斗地主净分与德州实际带入额分开计算，平局不�
   }
 })
 
-test('五种引擎共用计时与机器人调度，按首位机器人截止时间仅执行一次，不误记模型回退', () => {
-  const times = { spy: 45000, uno: 15000, ddz: 45000, poker: 30000, fuse: 20000 }
+test('六种引擎共用计时与机器人调度，按首位机器人截止时间仅执行一次，不误记模型回退', () => {
+  const times = { spy: 45000, uno: 15000, ddz: 45000, poker: 30000, fuse: 20000, sync: 25000 }
   for (const [id] of specs) {
     const room = table(id)
     const g = room.game
     assert.equal(g.clockMs, g.phase === 'color' ? 5000 : times[id])
     const [job] = room.botJobs
     assert.ok(job && room.seats.has(job.id) && job.at > now && job.at < g.deadline, id)
-    assert.equal(canExtend(room, job.id, now), id !== 'spy')
+    assert.equal(canExtend(room, job.id, now), id !== 'spy' && id !== 'sync')
     assert.equal(canExtend(room, room.hostId, now), false)
     assert.equal(canExtend(room, job.id, g.deadline), false)
     const original = room.botJobs
@@ -132,6 +133,9 @@ test('五种引擎共用计时与机器人调度，按首位机器人截止时�
     if (id === 'spy') {
       assert.equal(room.decision, 0)
       assert.equal(g.players.filter(p => p.confirmed).length, 1)
+    } else if(id==='sync'){
+      assert.equal(room.decision,0)
+      assert.equal(g.players.filter(p=>p.done).length,1)
     } else assert.equal(room.decision, 1)
     assert.equal(room.meter.aiFallbacks, 0)
     const { deadline } = g

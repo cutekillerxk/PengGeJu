@@ -146,7 +146,7 @@ function deck(ui,x,y,height,width=height*78/110,single=false){
     box(-39,-52,78,110,11,white,ink,2.5)
   }
   box(-39,-56,78,110,11,'#ffcf56',ink,2.6)
-  box(-33,-50,66,98,8,'#ffad4f',white,2)
+  box(-33,-50,66,98,8,ui.backColor||'#ffad4f',white,2)
   line([0,-20,-1,-30,7,-35,13,-30],ink,3)
   icon('spark',13,-30,18,white)
   dot(0,5,24,'#3b3365',ink,3)

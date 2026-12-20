@@ -81,13 +81,18 @@ export function createRoomSessions({ rooms, accounts, createRoom, joinRoom, onHo
       requireValid(uid, '账号未登录，请刷新重试')
       if (type === 'updateProfile') {
         requireValid(!session, '请先退出房间再修改资料')
-        // A name edit and an avatar tap may both be in flight. Only replace
-        // the requested fields, including when two devices are logged in.
-        const current = accounts.profile(uid)
-        accounts.update(uid,validatedProfile({
-          name: request.name === undefined ? current.name : request.name,
-          avatar: request.avatar === undefined ? current.avatar : request.avatar,
-        }))
+        if (request.look !== undefined) {
+          requireValid(request.name === undefined && request.avatar === undefined &&
+            accounts.equip(uid,request.look), '请先解锁该装扮或称号')
+        } else {
+          // A name edit and an avatar tap may both be in flight. Only replace
+          // the requested fields, including when two devices are logged in.
+          const current = accounts.profile(uid)
+          accounts.update(uid,validatedProfile({
+            name: request.name === undefined ? current.name : request.name,
+            avatar: request.avatar === undefined ? current.avatar : request.avatar,
+          }))
+        }
       } else if (type === 'issueKey') {
         requireValid(!session, '请先退出房间再管理账号')
         return send(client, {type:'recoveryKey',key:accounts.issueKey(uid)})
@@ -197,6 +202,7 @@ export function createRoomSessions({ rooms, accounts, createRoom, joinRoom, onHo
         joinRoom(room, player)
       }
     }
+    player.flair = accounts?.publicFlair?.(uid) || null
     restoreClock(room, player, now)
     if (room.restoreAt == null) checkHost(room, now)
     sessions.set(client, { room, player })

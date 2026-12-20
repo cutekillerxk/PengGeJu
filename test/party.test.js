@@ -105,7 +105,9 @@ test('服务重启后继续补记已解散房间，不持久化昵称、头像�
   const queue = file + '.pending'
   const [name] = readdirSync(queue)
   const job = JSON.parse(readFileSync(join(queue, name), 'utf8'))
-  assert.deepEqual(job, { id: room.match.id, gameId: 'poker', mode: 'friends', rows, at: 10 })
+  assert.match(room.partyData.gathering,/^[a-f0-9]{20}$/)
+  assert.deepEqual(job, { id: room.match.id, gameId: 'poker', mode: 'friends', rows, at: 10,
+    gathering:room.partyData.gathering })
   accounts.close()
   accounts = null
   accounts = openAccounts(file)

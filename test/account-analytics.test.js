@@ -51,6 +51,7 @@ test('默认排除测试账号，混合桌按局去重，全局参与人次按�
     { gameId: 'ddz', matches: 3, practice: 1, active: 3, participations: 6 },
     { gameId: 'poker', matches: 0, practice: 0, active: 0, participations: 0 },
     { gameId: 'fuse', matches: 0, practice: 0, active: 0, participations: 0 },
+    { gameId: 'sync', matches: 0, practice: 0, active: 0, participations: 0 },
   ])
   const normal = report({ scope: 'normal' })
   assert.deepEqual(normal.summary, { users: 3, active: 2, matches: 4, practice: 1 })

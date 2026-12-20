@@ -123,6 +123,30 @@ async function fixture(t, { snapshots = false } = {}) {
 const result = (gameId, score, mode = 'friends', played = 1, won = Number(score > 0)) =>
   ({ gameId, mode, played, won, score })
 
+test('成长外观仅账号本人可管理，伪造等级和称号无效，进房只广播已选择的公开信息', async t=>{
+  const {login}=await fixture(t)
+  const host=await login('主持')
+  for (const look of [{xp:999},{frame:'orbit'},{title:'prophet'},{title:'<script>'}]) {
+    host.send({type:'updateProfile',look})
+    assert.match((await host.take('error')).message,/解锁/)
+  }
+  host.send({type:'updateProfile',look:{title:'debut',frame:'leaf',theme:'sea'}})
+  const own=(await host.take('account')).account
+  assert.equal(own.growth.level,1)
+  assert.equal(own.growth.look.theme,'sea')
+  const {code}=await createSpyRoom(host)
+  const guest=await login('另一位',{type:'join',code,flair:{title:'伪造',frame:'sun'}})
+  await guest.take('session')
+  const view=await guest.state()
+  assert.deepEqual(view.players[0].flair,{title:'初来乍到',frame:'leaf'})
+  assert.equal(view.players[1].flair,undefined)
+  for(const p of view.players){
+    assert.ok(!('uid' in p) && !('growth' in p) && !('xp' in p) && !('theme' in p))
+  }
+  host.send({type:'updateProfile',look:{title:''}})
+  assert.match((await host.take('error')).message,/退出房间/)
+})
+
 async function createSpyRoom(client) {
   client.send({ type: 'create', gameId: 'spy' })
   const session = await client.take('session')

@@ -6,10 +6,10 @@ const green='#097758', mint='#b6f0d8', lavender='#eae3ff'
 const plus=v=>v>0?'+'+v:String(v)
 const duration=ms=>Math.floor(ms/60000)+'′'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'″'
 const title=id=>gameById[id]?.title||'好友局'
-const mode=id=>(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&id==='practice'?'陪练':'好友'
+const mode=id=>(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&id==='practice'?'陪练':'好友'
 const record=p=>p.won+' 胜 / '+p.played+' 局'
 const levels={easy:'休闲',normal:'标准',hard:'高手'}
-const practiceLabel=(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)?'陪练':''
+const practiceLabel=(ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)?'陪练':''
 const practiceCount=r=>practiceLabel&&r.practice?'含 '+r.practice+' 局'+practiceLabel:''
 
 export function partyMessage(s,a,msg){
@@ -52,7 +52,7 @@ function seating(ui,s,a,w) {
   else button(me.queue?'退出排队':me.invited?'暂不加入':me.seated?(current?'下局观战':'改为观战'):'观战中',26+bw,78,bw,43,()=>cmd('watch'),white,{size:14,disabled:!choice&&!me.invited})
   let y=164
   if(host&&!current){
-    if((ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE) && game.practiceSize && (room.gameId!=='spy'||room.spyPractice)){
+    if((ENABLE_SPY_PRACTICE || ENABLE_POKER || ENABLE_DDZ || ENABLE_UNO || typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE || typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC) && game.practiceSize && (room.gameId!=='spy'||room.spyPractice)){
       text('机器人难度',2,y+10,15)
       text('调整后需重新准备',w-2,y+10,12,muted,500,'right')
       const size=(w-20)/3

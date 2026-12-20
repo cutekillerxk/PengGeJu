@@ -53,12 +53,11 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
   }
   if(cover)await writeCover(coverPath,cover)
   else await rm(coverPath.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
-  const fusePath=join(dir,'assets','fuse.png')
-  if(ids.includes('fuse'))await writeCover(fusePath,await readFile('client/assets/fuse.png'))
-  else await rm(fusePath.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
-  const ddzPath=join(dir,'assets','ddz.png')
-  if(ids.includes('ddz'))await writeCover(ddzPath,await readFile('client/assets/ddz.png'))
-  else await rm(ddzPath.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
+  for (const id of ['fuse','ddz','sync']) {
+    const file=join(dir,'assets',id+'.png')
+    if(ids.includes(id))await writeCover(file,await readFile('client/assets/'+id+'.png'))
+    else await rm(file.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
+  }
   await writeFile(join(dir, 'assets','click.wav'),clickTone())
   // Pack only the selected frames from the original 2x2 game sprite sheet.
   for (const [i, id] of parts.entries()) {
@@ -78,7 +77,7 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
     define:{
       WEBP_COVERS:String(friends), WX_SOCKET:JSON.stringify(wxUrl), ENABLE_SPY:String(ids.includes('spy')),
       ENABLE_SPY_PRACTICE:String(ids.includes('spy')&&!release),
-      ENABLE_FUSE:String(ids.includes('fuse')), ENABLE_POKER:String(ids.includes('poker')), ENABLE_UNO:String(ids.includes('uno')), ENABLE_DDZ:String(ids.includes('ddz'))
+      ENABLE_SYNC:String(ids.includes('sync')), ENABLE_FUSE:String(ids.includes('fuse')), ENABLE_POKER:String(ids.includes('poker')), ENABLE_UNO:String(ids.includes('uno')), ENABLE_DDZ:String(ids.includes('ddz'))
     }
   })
   if (wx) {

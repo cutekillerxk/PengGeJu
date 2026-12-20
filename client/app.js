@@ -1,3 +1,5 @@
+import {stageChange,drawStage,clearStage} from './table-stage.js'
+import {prepareLook,drawFrames} from './wardrobe.js'
 import {painter,ink,white} from './draw.js'
 import {games,gameById,randomName} from './catalog.js'
 import {home} from './home.js'
@@ -85,12 +87,13 @@ export function run(platform){
     ui.tween=ui.reducedMotion?1:Math.min(1,Math.max(0,(now-changedAt)/380))
     beginCardFrame(ui,now,ui.reducedMotion||s.modal)
     ui.seats=new Map()
-    ui.cardOrigin=ui.cardDest=ui.handPos=null
+    ui.cardOrigin=ui.cardDest=ui.handPos=ui.potPoint=null
     ui.drags=[]
     ctx.save()
     ctx.lineJoin='round';ctx.lineCap='round'
-    ctx.fillStyle='#fffaf0';ctx.fillRect(0,0,W,H)
-    ctx.fillStyle='#e9e3d9'
+    const palette=prepareLook(ui,s)
+    ctx.fillStyle=palette.paper;ctx.fillRect(0,0,W,H)
+    ctx.fillStyle=palette.dots
     ctx.beginPath()
     if(!s.room?.game)for(let x=8;x<W;x+=21)for(let y=8;y<H;y+=21){
       ctx.moveTo(x+1.08,y);ctx.arc(x,y,1.08,0,2*Math.PI)
@@ -121,7 +124,7 @@ export function run(platform){
       const key=ui.clock.key+'@'+W+'x'+height
       const fresh=key!==ui.focusKey
       ui.focusKey=key
-      if(fresh&&s.room.gameId!=='spy'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
+      if(fresh&&s.room.gameId!=='spy'&&s.room.gameId!=='sync'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
         scrollY=limit
         ctx.restore()
         return draw(null,true)
@@ -139,12 +142,14 @@ export function run(platform){
       ui.box(W-5,top+(height-h)*scrollY/limit,3,h,2,'#15193340',null)
     }
     let announcement=''
+    if(!s.modal&&s.room)drawFrames(ui,s)
+    if(drawStage(ui,s,now))refresh()
     if(!s.modal&&s.room?.game){seatPulse(ui);seatClock(ui,s.session?.id)}
     if(drawHighlight(ui,s,now))refresh()
     if(layout)ui.within(0,top,()=>{announcement=drawTour(ui,s,a,W,height,layout)})
     else if(s.modal)ui.within(0,top,()=>dialogs(ui,s,a,platform,W,height))
     else if(celebration>Date.now()&&s.room?.game?.phase==='ended'&&!s.reducedMotion){
-      celebrate(ui,W,H,1-(celebration-Date.now())/780)
+      celebrate(ui,W,H,1-(celebration-Date.now())/780,s.room.game)
       refresh()
     }
     if(reactions(ui,s,W,H,now,s.reducedMotion)||ui.tween<1||ui.motion||ui.animating)refresh()
@@ -186,7 +191,7 @@ export function run(platform){
     if(gesture)cancel()
     scrollY=0
     ui.focusKey=null
-    clearMotion(ui);clearHighlight(ui)
+    clearMotion(ui);clearHighlight(ui);clearStage(ui)
     metrics=platform.metrics()
     const {width,height}=metrics
     const dpr=Math.max(1,Math.min(Math.max(2,metrics.dpr),3,4096/Math.max(width,height)))
@@ -204,15 +209,16 @@ export function run(platform){
     refresh()
   }
   function coverPrivate(){
-    clearHighlight(ui)
+    clearHighlight(ui);clearStage(ui)
     s.bubbles=[]
     timeoutNote=null
     coverCards(s)
   }
   function open(type,arg,prev){
     if(gesture)cancel()
-    clearMotion(ui);clearHighlight(ui)
+    clearMotion(ui);clearHighlight(ui);clearStage(ui)
     if(type==='invite'){coverPrivate();s.notice=null;note='';clearTimeout(noteTimer)}
+    if(type==='next'){note='';clearTimeout(noteTimer)}
     s.modal={type,arg,prev}
     if(type==='party')send({type:'party'})
     if(ENABLE_SPY&&type==='spyLibrary'&&!arg?.saved&&!arg?.removed&&!arg?.edit){
@@ -246,7 +252,7 @@ export function run(platform){
     send({type:'updateProfile',...change})
   }
   function reset(){
-    clearMotion(ui);clearHighlight(ui)
+    clearMotion(ui);clearHighlight(ui);clearStage(ui)
     alerts.key=null;timeoutNote=null
     s.session=null;s.room=null;s.notice=null;s.modal=null;s.local={};s.bubbles=[];s.library=null
     s.returning=''
@@ -266,10 +272,10 @@ export function run(platform){
       toast('正在连接，请稍后再试')
       return
     }
-    if(s.room&&['ready','start','settings','spySettings','switch','bots','seat','inviteSeat','rotation','botLevel','blinds','teams'].includes(value.type)){
+    if(s.room&&['ready','start','settings','spySettings','syncSettings','switch','bots','seat','inviteSeat','rotation','botLevel','blinds','teams'].includes(value.type)){
       value.settingsVersion=value.settingsVersion??s.room.settingsVersion
     }
-    if(['switch','transfer','kick','lobby','settings','bots','blinds','teams'].includes(value.type))close()
+    if(['switch','transfer','kick','lobby','settings','syncSettings','bots','blinds','teams'].includes(value.type))close()
     raw(value)
   }
   function shareData(){
@@ -462,6 +468,8 @@ export function run(platform){
       if(self(prev)?.invited===false&&self(room)?.invited)toast('房主邀请你上桌，点「上桌与观战」加入')
       const event=feedback(old,g,s.session.id)
       const mute=hidden||resuming||s.modal?.type==='invite'||!old&&g?.decision>0
+      const effect=stageChange(ui,s,prev,room,lastReply,mute)
+      if(!g&&s.sound&&effect)platform.sound(effect)
       const highlight=updateHighlight(ui,s,prev,room,lastReply,mute)
       const current=turnClock(room.gameId,g,s.session.id,lastReply+s.skew)
       const cue=clockCue(alerts,current,mute)
@@ -472,6 +480,8 @@ export function run(platform){
         setTimeout(refresh,1570)
       }
       if(cue?.buzz)buzz(cue.buzz)
+      else if(effect==='pop')buzz([30,42,55])
+      else if(highlight?.kind==='rocket'||highlight?.kind==='bomb')buzz(32)
       updateMotion(ui,sameTable&&prev.code===room.code?old:null,g,lastReply,
         hidden||resuming||s.reducedMotion||s.modal?.type==='invite'||!old&&g?.decision>0)
       if(g&&(!old||g.phase!==old.phase||g.turnId!==old.turnId||g.seq!==old.seq||g.handNumber!==old.handNumber||g.retry!==old.retry)){
@@ -489,7 +499,7 @@ export function run(platform){
       }
       if(s.sound&&!mute&&g){
         const priority=['turn','expiry','rescue','won','finish'].includes(event?.sound)
-        const tone=cue?.sound||(result&&!current?.due?'expiry':priority?event.sound:highlight?.sound||event?.sound)
+        const tone=cue?.sound||(result&&!current?.due?'expiry':priority?event.sound:effect||highlight?.sound||event?.sound)
         if(tone)platform.sound(tone)
       }
       if(gesture && !g && old)cancel()
@@ -528,13 +538,23 @@ export function run(platform){
       }
       if(prev?.game?.phase!==g?.phase||prev?.gameId!==room.gameId){
         if(!prev?.game&&g){note='';clearTimeout(noteTimer)}
-        if(!resuming&&g?.phase==='ended'&&prev?.game&&!g.voided)celebration=Date.now()+780
+        // Reserve the equipped celebration for personal wins. Spectators
+        // and other players still see the crown on each winning seat.
+        celebration=!mute&&g?.phase==='ended'&&prev?.game&&!g.voided&&event?.winners?.includes(s.session.id)
+          ?lastReply+780:0
         s.local.peek=false
         scrollY=0
         if(s.modal?.type!=='invite'&&!(sameTable&&prev.game&&g&&g.phase!=='ended'&&['rules','scores','party','seating','menu','leave','end'].includes(s.modal?.type)))s.modal=null
       }
       if(!s.room||prev?.game?.phase!==g?.phase)ui.hot=''
       s.room=room
+      if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
+        toast('房主发起了投票，点「下一局玩什么」')
+      if(s.modal?.type==='next'&&prev?.next?.open&&!room.next?.open)close()
+      if(typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC){
+        if(s.modal?.type==='syncSettings'&&(g||room.gameId!=='sync'||room.hostId!==s.session.id))close()
+        if(room.gameId==='sync'&&g&&g.round!==old?.round)scrollY=0
+      }
       if(hidden||s.modal?.type==='invite'||coverOnRestore)coverPrivate()
       coverOnRestore=false
     }else if(msg.type==='left'){
@@ -579,7 +599,7 @@ export function run(platform){
       message:receive,
       close(){
         connecting=false;s.online=false;s.ping=null;awaiting=false
-        clearHighlight(ui);s.bubbles=[]
+        clearHighlight(ui);clearStage(ui);s.bubbles=[]
         s.returning='';s.resumeRooms=[]
         if(s.modal?.type==='issueKey')s.modal.sent=false
         clearTimeout(retry)
@@ -610,7 +630,7 @@ export function run(platform){
   function hide(){
     cancel()
     if(['showKey','showCard','teamSignal'].includes(s.modal?.type))close()
-    s.notice=null;clearMotion(ui);clearHighlight(ui)
+    s.notice=null;clearMotion(ui);clearHighlight(ui);clearStage(ui)
     coverPrivate()
     ui.targets=[]
     ui.drags=[]

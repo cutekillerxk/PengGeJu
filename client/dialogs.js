@@ -1,3 +1,6 @@
+import {predictionPanel} from './prediction.js'
+import {nextPanel} from './next-panel.js'
+import {syncPanel} from './sync.js'
 import {socialPanel} from './social.js'
 import {ink,yellow,muted,white} from './draw.js'
 import {gameById} from './catalog.js'
@@ -11,7 +14,7 @@ import {partyModal} from './party.js'
 import {miniClock} from './turn-clock.js'
 import {pokerPanel,fusePanel} from './extras.js'
 
-const onlineOnly=new Set(['create','join','invite','switch','seating','manage','kick','chips','teamSignal',
+const onlineOnly=new Set(['next','predict','growth','create','join','invite','switch','seating','manage','kick','chips','teamSignal',
   'profile','stats','account','issueKey','showKey','recover','newAccount'])
 
 function wrap(ui,copy,max,size){
@@ -39,14 +42,17 @@ export function dialogs(ui,s,a,platform,W,H){
   const player=room?.players.find(p=>p.id===m.arg)
   const info=gameById[m.arg]
   const currentGame=gameById[room?.gameId]
-  const panel=ENABLE_POKER&&room?.gameId==='poker'&&['chips','showCard','blinds'].includes(m.type)?pokerPanel(ui,s,a,w):
+  const panel=m.type==='predict'&&room?predictionPanel(ui,s,a,w):
+    m.type==='next'&&room?nextPanel(ui,s,a,w):
+    typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room?.gameId==='sync'&&m.type==='syncSettings'&&host?syncPanel(ui,s,a,inner,platform):
+    ENABLE_POKER&&room?.gameId==='poker'&&['chips','showCard','blinds'].includes(m.type)?pokerPanel(ui,s,a,w):
     typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room?.gameId==='fuse'&&['teams','teamSignal'].includes(m.type)?fusePanel(ui,s,a,w):
-    (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&m.type==='bots'&&host?botPanel(ui,s,a,w,currentGame):
+    (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&m.type==='bots'&&host?botPanel(ui,s,a,w,currentGame):
     ENABLE_SPY&&m.type==='spyLibrary'&&host?spyLibraryPanel(ui,s,a,w,platform):
     ENABLE_POKER&&m.type==='rules'&&info?.id==='poker'?pokerHelp(ui,s,a,w,info,wrap):
     ENABLE_UNO&&room?.gameId==='uno'&&['rules','settings'].includes(m.type)
       ?unoPanel(ui,s,a,w,wrap):accountPanel(ui,s,a,w)||identityPanel(ui,s,a,w,platform)||socialPanel(ui,s,a,w)
-  if(m.type==='bots'&&!panel)return a.close()
+  if(['bots','next','predict','syncSettings','growth'].includes(m.type)&&!panel)return a.close()
   if(player?.bot&&!currentGame?.practiceSize&&['manage','kick'].includes(m.type))return a.close()
   let h,title
   const choose=m.type==='switch'
@@ -63,11 +69,11 @@ export function dialogs(ui,s,a,platform,W,H){
     title=panel.title;h=panel.height
   }else switch(m.type){
     case 'create':case 'switch':case 'practice':
-      title=choose?'切换游戏':(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&practice?'单人陪练':'创建房间'
+      title=choose?'切换游戏':(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice?'单人陪练':'创建房间'
       h=listY+listHeight+(choose?54:24)
       break
     case 'join':title='加入房间';h=310;break
-    case 'profile':title='我的资料';h=m.prev?399:453;break
+    case 'profile':title='我的资料';h=m.prev?455:509;break
     case 'rules':
       title=info.title
       h=178+rules.reduce((n,v)=>n+v.length*21+13,0)
@@ -77,7 +83,7 @@ export function dialogs(ui,s,a,platform,W,H){
     case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?420:360)-(offline?61:0);break
     case 'end':title=offline?'返回对局设置？':'结束本局？';h=204;break
     case 'leave':title=offline?'返回游戏厅？':'退出房间？';h=204;break
-    case 'kick':title=(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
+    case 'kick':title=(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
   }
   const due=!!ui.clock?.active&&m.type!=='invite'
   const y=Math.max(9,(H-h)/2)
@@ -115,7 +121,7 @@ export function dialogs(ui,s,a,platform,W,H){
       panel.draw()
       if(pin)ui.ctx.restore()
     }else if(m.type==='create'||choose||practice){
-      if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&practice){
+      if((ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice){
         const step=(inner+6)/4
         for(const [index,key] of [undefined,'easy','normal','hard'].entries()){
           const title=['默认','休闲','标准','高手'][index]
@@ -124,13 +130,13 @@ export function dialogs(ui,s,a,platform,W,H){
       }else if(!choose)identity()
       for(const [i,g] of list.entries()){
         const top=listY+i*76
-        const label=choose?'切换到'+g.title:(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&practice?'陪练'+g.title:'创建'+g.title+'房间'
+        const label=choose?'切换到'+g.title:(ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice?'陪练'+g.title:'创建'+g.title+'房间'
         const current=choose&&room.gameId===g.id
         box(20,top,inner,64,14,current||ui.hot===label?g.tagColor:white,ink,2,2)
         art(g.id,27,top+7,67,50,10)
         text(g.title,106,top+20,16)
         const meta=ENABLE_SPY_PRACTICE&&practice&&g.id==='spy'?(offline?'文字线索 · 4 位机器人':'测试局 · 4 位机器人'):
-          (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE)&&practice
+          (ENABLE_SPY_PRACTICE||ENABLE_UNO||ENABLE_POKER||ENABLE_DDZ||typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE||typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC)&&practice
           ?g.practiceSize+' 人桌 · '+({easy:'休闲',normal:'标准',hard:'高手'}[m.level]||(ENABLE_POKER&&g.id==='poker'?'高手':'标准'))+'难度'
           :g.range+' 人  ·  '+g.time+' 分钟'
         text(meta,106,top+44,w<310?12:13,muted,500,'left',w-155)
@@ -169,8 +175,9 @@ export function dialogs(ui,s,a,platform,W,H){
       const half=(inner-12)/2
       button('我的战绩',20,277,half,42,()=>a.open('stats',null,m),'#b9f2dd',{size:15})
       button('账号管理',32+half,277,half,42,()=>a.open('account',null,m),'#e5dafe',{size:15})
-      wide('完成',334,a.close)
-      if(!m.prev)wide('重看新手引导',390,a.startTour,white,{icon:'help',size:15})
+      wide('成长与装扮',334,()=>a.open('growth',null,m),'#ffd688')
+      wide('完成',390,a.close)
+      if(!m.prev)wide('重看新手引导',446,a.startTour,white,{icon:'help',size:15})
     }else if(m.type==='rules'){
       text(info.range+' 人  ·  约 '+info.time+' 分钟',21,72,15,muted)
       let top=109

@@ -9,6 +9,11 @@ export function feedback(previous,g,me){
     const winners=g.winnerIds||g.winners?.map(v=>v.id)||[]
     return {sound:mine?(winners.includes(me)?'won':'finish'):null,winners}
   }
+  if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&['answer','predict','result'].includes(g.phase)){
+    if(old?.phase!==g.phase)return {sound:g.phase==='result'?'reveal':'turn'}
+    const actor=g.players.find(p=>p.done&&!old.players.find(v=>v.id===p.id)?.done)?.id
+    return actor?{actor,ready:true,sound:actor===me?'ready':null}:null
+  }
   const change=!old||old.turnId!==g.turnId||old.phase!==g.phase||!!old.retry!==!!g.retry
   if(change||g.seq!==old?.seq){
     const vote=g.phase==='vote'
@@ -36,6 +41,8 @@ export function feedback(previous,g,me){
 
 export function owesAction(g,id){
   if(!g||!id)return false
+  if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&['answer','predict'].includes(g.phase))
+    return !!g.players.find(p=>p.id===id&&!p.done)
   if(g.phase==='rescue')return g.rescuerId===id&&!!g.canRescue
   if(g.turnId===id)return true
   if(g.phase!=='vote'&&g.phase!=='reveal')return false

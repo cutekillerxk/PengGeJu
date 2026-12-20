@@ -1,9 +1,10 @@
-import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec} from '../server/game-specs.js'
+import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec} from '../server/game-specs.js'
 import {spy} from './spy.js'
 import {poker} from './poker.js'
 import {uno} from './uno.js'
 import {fuse} from './fuse.js'
 import {ddz} from './ddz.js'
+import {sync} from './sync.js'
 
 function fuseRules(solo){
   return [
@@ -55,6 +56,16 @@ export const games=[
   typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE && {
     ...fuseSpec,render:fuse,time:'5–10',tag:'双人组队',color:'#443285',tagColor:'#ffa59e',
     rules:fuseRules(false),soloRules:fuseRules(true)
+  },
+  typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC && {
+    ...syncSpec,render:sync,time:'3–5',tag:'全员同猜',color:'#bd3563',tagColor:'#ffbbcd',
+    rules:[
+      '一局 5 题。大家同时答题，25 秒内选出自己的答案，点「锁定答案」。选人题可以选自己。',
+      '接下来有 15 秒，猜包括自己在内的全桌哪项得票最多。猜中任一并列第一都算对。未作答不能预测，少于两人作答就跳过本题。',
+      '每题结束显示票数，10 秒后继续。全桌都确认可提前进入下一题。默认匿名，房主可在等待区切换公开答案或自编题目。',
+      '累计猜中最多的玩家各记 1 分，可以并列。无人猜中不加分。整局无人有效预测则不记战绩。',
+      '默契度是所有有效题中，每两人选择相同的比例。'
+    ]
   }
 ].filter(Boolean).map(game=>({...game,range:game.min===game.max?String(game.min):game.min+'–'+game.max}))
 export const gameById=games.reduce((map,g)=>{map[g.id]=g;return map},Object.create(null))

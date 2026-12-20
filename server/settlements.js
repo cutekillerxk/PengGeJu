@@ -1,4 +1,5 @@
 import { gameSpecs } from './game-specs.js'
+import { featIds } from './growth.js'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,10 +33,13 @@ export function pendingStore(filename) {
         try {
           const job = JSON.parse(readFileSync(join(dir, name), 'utf8'))
           if (key(job.id) !== name || !Number.isSafeInteger(job.at) ||
+              (job.gathering !== undefined && !/^[a-f0-9]{20}$/.test(job.gathering)) ||
               !['friends', 'practice'].includes(job.mode) ||
               !gameSpecs.some(game => game.id === job.gameId) ||
               !Array.isArray(job.rows) || !job.rows.length || job.rows.length > 12 ||
-              !job.rows.every(r => /^[1-9]\d{7}$/.test(r.uid) && Number.isSafeInteger(r.change))) {
+              !job.rows.every(r => /^[1-9]\d{7}$/.test(r.uid) && Number.isSafeInteger(r.change) &&
+                (r.feats === undefined || Array.isArray(r.feats) &&
+                  r.feats.length <= featIds.size && r.feats.every(id=>featIds.has(id))))) {
             throw Error('无效战绩')
           }
           yield job
@@ -47,7 +51,7 @@ export function pendingStore(filename) {
   }
 }
 
-// Jobs contain only the immutable original scores, never a reference to a
+// Jobs contain immutable scores and earned feat IDs, never a reference to a
 // room, open socket, or game. A closed room therefore cannot cancel a retry.
 export function settlementQueue(accounts) {
   const jobs = new Map()
@@ -57,7 +61,7 @@ export function settlementQueue(accounts) {
   function attempt(entry, now) {
     const { job } = entry
     try {
-      accounts.record(job.id, job.gameId, job.mode, job.rows, job.at)
+      accounts.record(job.id, job.gameId, job.mode, job.rows, job.at, job.gathering)
     } catch {
       if (!entry.saved && store) {
         try {
@@ -87,10 +91,12 @@ export function settlementQueue(accounts) {
   }
 
   return {
-    submit(id, gameId, mode, results, now) {
+    submit(id, gameId, mode, results, now, gathering) {
       if (!accounts || !results.length || jobs.has(id)) return
-      const rows = results.map(({ uid, change }) => ({ uid, change }))
-      attempt({ job: { id, gameId, mode, rows, at: now }, saved: false, delay: 1000 }, now)
+      const rows = results.map(({ uid, change, feats }) => ({
+        uid, change, ...(feats?.length ? {feats:feats.filter(id=>featIds.has(id))} : {}),
+      }))
+      attempt({ job: { id, gameId, mode, rows, at: now, gathering }, saved: false, delay: 1000 }, now)
     },
     tick(now) {
       // Bound synchronous SQLite work per maintenance pass.

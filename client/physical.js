@@ -67,7 +67,7 @@ export function paintBack(ui,pose,color='#674ca6'){
   paintCard(ui,pose,(w,h)=>{
     const x=-w/2,y=-h/2,r=Math.min(8,w*.14)
     ui.box(x,y,w,h,r,white,ink,1)
-    ui.box(x+2,y+2,w-4,h-4,r*.8,color,null)
+    ui.box(x+2,y+2,w-4,h-4,r*.8,ui.backColor||color,null)
     if(w>17)ui.box(x+4,y+4,w-8,h-8,r*.6,null,'#ffffff99',1)
     ui.icon('spark',0,0,w*.45,yellow)
   })

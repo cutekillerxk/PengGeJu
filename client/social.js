@@ -1,5 +1,6 @@
 import { gifts, giftKind, reactionCooldown } from '../server/reaction-types.js'
 import { drawFlight, drawGift } from './gift-art.js'
+import { persona } from '../server/bot-traits.js'
 import {ink, muted, white, yellow} from './draw.js'
 
 const faces = [
@@ -120,12 +121,12 @@ export function header(ui,s,a,h){
   hit('房间菜单',0,0,39,h,()=>a.open('menu'))
   const game=s.games.find(v=>v.id===room.gameId)
   const title=!g?'等待开局':!mine?.playing?'观战中':game.title
-  const prompt=ui.allowReact&&!s.quiet&&quickReaction(room,session.id)
-  const center=!!prompt
-  const showHand=g && w>=(center?355:333)
-  const edge=w-(center?192:129)
+  const chars=[...title].length
+  const prompt=ui.allowReact&&!s.quiet&&w>=234+chars*15&&quickReaction(room,session.id)
+  const edge=w-(prompt?192:129)
+  const showHand=g&&w>=(prompt?355:333)&&edge>=98+chars*16
   const titleWidth=edge-40-(showHand?55:0)
-  text(title,40,y,titleWidth<72?15:17,ink,900,'left',titleWidth)
+  text(title,40,y,Math.min(17,Math.floor(titleWidth/chars)),ink,900,'left',titleWidth)
   if(showHand)text('第 '+g.handNumber+' 局',edge,y,12,muted,600,'right')
   if(prompt)quickButton(ui,s,a,h,prompt)
   if(ui.allowReact){
@@ -157,7 +158,9 @@ export function socialPanel(ui,s,a,w){
       if(m.arg&&!target)return a.toast('该玩家已离开座位')
       sendReaction(s,a,kind,m.arg)
     })
-    return {title:target?'回应 '+target.name:'和大家打个招呼',height:directed?453:418,draw(){
+    const badge=target?.bot?persona(target).label:target?.flair?.title
+    const named=badge?'回应 '+target.name+' · '+badge:target?'回应 '+target.name:'和大家打个招呼'
+    return {title:named,height:directed?453:418,draw(){
       if(directed){
         text('互动道具',17,70,14,ink,800)
         text('点一下发送',w-17,70,12,muted,500,'right')

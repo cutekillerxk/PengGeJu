@@ -56,7 +56,7 @@ const unit=t=>Math.max(0,Math.min(1,t))
 function smallBack(ui,pose){
   paintCard(ui,pose,(w,h)=>{
     ui.box(-w/2,-h/2,w,h,4,CREAM,INK,1)
-    ui.box(2-w/2,2-h/2,w-4,h-4,3,'#5832a8',null)
+    ui.box(2-w/2,2-h/2,w-4,h-4,3,ui.backColor||'#5832a8',null)
     ui.icon('spark',0,0,Math.min(w,h)*.6,YELLOW)
   })
 }

@@ -111,11 +111,12 @@ function directory(db, { q, label, scope, filter, values, requested, order }, no
     SUM(CASE WHEN r.game_id='uno' THEN r.change ELSE 0 END) AS uno,
     SUM(CASE WHEN r.game_id='ddz' THEN r.change ELSE 0 END) AS ddz,
     SUM(CASE WHEN r.game_id='poker' THEN r.change ELSE 0 END) AS poker,
-    SUM(CASE WHEN r.game_id='fuse' THEN r.change ELSE 0 END) AS fuse
+    SUM(CASE WHEN r.game_id='fuse' THEN r.change ELSE 0 END) AS fuse,
+    SUM(CASE WHEN r.game_id='sync' THEN r.change ELSE 0 END) AS sync
     ${userSource}${join}${search} GROUP BY u.uid
     ORDER BY ${order} LIMIT ? OFFSET ?`,
     [...params, paging.pageSize, (paging.page - 1) * paging.pageSize])
-    .map(({ spy, uno, ddz, poker, fuse, ...user }) => ({ ...user, scores: { spy, uno, ddz, poker, fuse } }))
+    .map(({ spy, uno, ddz, poker, fuse, sync, ...user }) => ({ ...user, scores: { spy, uno, ddz, poker, fuse, sync } }))
   return { summary, analytics, ...paging, users }
 }
 

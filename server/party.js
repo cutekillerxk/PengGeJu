@@ -45,7 +45,10 @@ function ddzEvents(hand, g, now) {
   const event = g.lastAction
   if (!event?.cards.length) return
   const seat = hand.seats.get(event.id)
-  if (g.lead?.type === 'bomb' || g.lead?.type === 'rocket') seat.honors.add('炸弹高手')
+  if (g.lead?.type === 'bomb' || g.lead?.type === 'rocket') {
+    seat.honors.add('炸弹高手')
+    seat.bombs = (seat.bombs || 0) + 1
+  }
   if (event.cards.length >= 4 || g.lead?.type === 'rocket' || g.phase === 'ended') {
     add(hand, now, seat.name + (event.auto ? ' 超时打出' : ' 打出') + event.label)
   }
@@ -88,6 +91,7 @@ function pokerEvents(hand, g, now) {
 }
 
 function title(gameId, g) {
+  if (gameId === 'sync') return g.winnerIds.length ? '最高猜中 ' + Math.max(...g.players.map(p=>p.hits)) + ' 题' : '本局无人猜中'
   if (gameId === 'spy') return g.winner === 'spy' ? '卧底胜利' : '平民胜利'
   if (gameId === 'uno') return { time: '限时结算', blocked: '按剩牌分结算', empty: '率先出完手牌' }[g.endReason]
   if (gameId === 'ddz') {
@@ -116,6 +120,10 @@ function credit(data, hand, seat, g, change) {
   stat.score += change
   stat.played++
   row.played++
+  const player = g.players.find(p => p.id === seat.id)
+  row.farmerWins = gameId === 'ddz' && change > 0 && g.landlordId !== seat.id ? (row.farmerWins || 0) + 1 : 0
+  row.shoveWins = gameId === 'poker' && change > 0 && player.shoved ? (row.shoveWins || 0) + 1 : 0
+  if (gameId === 'sync' && player.hits > 0 && player.hits === g.total) seat.honors.add('预言家')
   for (const honor of seat.honors) row.honors.add(honor)
   if (change <= 0) {
     row.streak = 0
@@ -134,13 +142,33 @@ function credit(data, hand, seat, g, change) {
   if (new Set(row.stats.filter(s => s.won).map(s => s.gameId)).size >= 2) row.honors.add('多面手')
 }
 
+// The match owns its seats even if a participant has left. Only public
+// milestones enter the account journal. Never persist cards or answers.
+function achievements(hand, seat, row, player, won) {
+  const keys = []
+  if (row.streak === 3) keys.push('triple')
+  if (row.played === 10) keys.push('regular')
+  if (hand.gameId === 'spy' && won && player.alive && player.role === 'spy') keys.push('actor')
+  if (seat.honors.has('质疑成功') || seat.honors.has('抓漏高手')) keys.push('detective')
+  if (seat.bombs >= 2) keys.push('collector')
+  if (row.farmerWins === 3) keys.push('farmer')
+  if (row.shoveWins === 2) keys.push('allin')
+  if (seat.honors.has('救援之星')) keys.push('hero')
+  if (seat.honors.has('预言家')) keys.push('prophet')
+  return keys
+}
+
 function summarize(data, hand, g, results, now) {
   const { gameId, mode } = hand
   const changes = new Map(results.map(r => [r.uid, r.change]))
+  const feats = new Map()
   const players = g.players.map(p => {
     const seat = hand.seats.get(p.id)
     const change = changes.get(seat.uid) ?? games.get(gameId).score(g,p)
-    if (!seat.bot) credit(data, hand, seat, g, change)
+    if (!seat.bot) {
+      credit(data, hand, seat, g, change)
+      if (seat.uid) feats.set(seat.uid, achievements(hand,seat,data.players.get(identity(seat)),p,change>0))
+    }
     return { ...profile(seat), bot: seat.bot, change, won: change > 0 }
   })
   const winners = players.filter(p => p.won).map(p => p.name)
@@ -156,6 +184,7 @@ function summarize(data, hand, g, results, now) {
   add(hand, now, summary.title)
   data.recent.unshift({ summary, players, events: hand.events })
   if (data.recent.length > RECENT) data.recent.pop()
+  return results.map(({uid,change})=>({ uid, change, feats:feats.get(uid) }))
 }
 
 // Only explicitly public fields leave this module. In particular, do not
@@ -194,6 +223,7 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
     const data = book(room)
     const { game, gameId, match } = room
     if (!game || !match || data.current?.id === match.id) return
+    if (accounts) data.gathering ??= randomBytes(10).toString('hex')
     const seats = new Map()
     for (const p of game.players) {
       const player = room.players.find(q => q.id === p.id)
@@ -240,8 +270,8 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
     }
     if (!hand.finished) {
       observe(room, now)
-      queue.submit(hand.id, hand.gameId, hand.mode, results, now)
-      summarize(data, hand, game, results, now)
+      const rows = summarize(data, hand, game, results, now)
+      queue.submit(hand.id, hand.gameId, hand.mode, rows, now, data.gathering)
       data.current = { id: hand.id, finished: true }
     }
     return { pending: queue.has(hand.id) }

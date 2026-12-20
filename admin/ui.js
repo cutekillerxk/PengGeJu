@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id)
 const ticket = location.hash.slice(1) || sessionStorage.getItem('viewer')
 if(ticket) sessionStorage.setItem('viewer',ticket)
 history.replaceState(null,'','/')
-const games={spy:'谁是卧底',uno:'UNO',ddz:'斗地主',poker:'德州扑克',fuse:'拆弹搭档'}
+const games={spy:'谁是卧底',uno:'UNO',ddz:'斗地主',poker:'德州扑克',fuse:'拆弹搭档',sync:'默契大考验'}
 const modes={friends:'无机器人局',practice:'陪练局'}
 const labels={normal:'正常',suspect:'疑似测试',test:'测试'}
 const labelFilters={all:'全部标签',...labels}

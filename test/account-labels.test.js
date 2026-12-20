@@ -30,7 +30,7 @@ test('旧库升级保留用户、登录、战绩；离线导入精确匹配 18+7
   const original=a.read(uid)
   a.close()
   const legacy=sqlite(filename)
-  legacy.exec('DROP TABLE account_label_history; DROP TABLE account_label_batches; DROP TABLE account_labels; PRAGMA user_version=1')
+  legacy.exec('DROP TABLE account_label_history; DROP TABLE account_label_batches; DROP TABLE account_labels; DROP TABLE account_looks; DROP TABLE account_achievements; DROP TABLE account_gatherings; PRAGMA user_version=1')
   legacy.close()
   const plan={batch:'synthetic-1',rows:players.slice(0,25).map((v,i)=>entry(v,i<18?'test':'suspect'))}
   const run=()=>spawnSync(process.execPath,['deploy/friends/label-import.js',filename],
@@ -101,6 +101,6 @@ test('分类只接受精确单条记录，冲突不覆盖，同值不重复记�
   assert.equal(db.setLabel({...item,version:1}).version,1)
   db.update(uid,{name:'新名字',avatar:2})
   assert.equal(db.report({uid}).user.label,'suspect')
-  assert.deepEqual(Object.keys(db.read(uid)).sort(),['avatar','name','recent','stats','uid'])
+  assert.deepEqual(Object.keys(db.read(uid)).sort(),['avatar','growth','name','recent','stats','uid'])
   assert.equal(db.profile(uid).label,undefined)
 })

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { accountStats, accountReport } from './account-reports.js'
 import { labelSchema, setLabel, importLabels } from './account-labels.js'
 import { sqlite } from './sqlite.js'
+import { growthSchema, growth, equip, publicFlair, featIds } from './growth.js'
 import { pendingStore } from './settlements.js'
 
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -26,7 +27,8 @@ export function openAccounts(filename) {
     CREATE INDEX IF NOT EXISTS user_history ON results(uid, mode, at DESC);
     CREATE INDEX IF NOT EXISTS match_results ON results(match_id);
     ${labelSchema}
-    PRAGMA user_version=2;
+    ${growthSchema}
+    PRAGMA user_version=3;
   `)
 
   function transaction(fn) {
@@ -52,6 +54,7 @@ export function openAccounts(filename) {
     const account = profile(uid)
     if (!account) return null
     account.stats = accountStats(db, uid)
+    account.growth = growth(db, uid, account.stats)
     // Keep a full page for each tab even if the other mode was played more recently.
     account.recent = ['friends','practice'].flatMap(mode => db.all(`
       SELECT game_id AS gameId, mode, change, at FROM results
@@ -61,6 +64,8 @@ export function openAccounts(filename) {
   }
   return {
     read, profile,
+    equip: (uid,patch) => transaction(()=>equip(db,uid,growth(db,uid,accountStats(db,uid)),patch)),
+    publicFlair: uid => publicFlair(growth(db,uid,accountStats(db,uid))),
     setLabel: change => transaction(()=>setLabel(db,change)),
     importLabels: plan => transaction(()=>importLabels(db,plan)),
     pending: pendingStore(filename),
@@ -100,11 +105,20 @@ export function openAccounts(filename) {
     hasResult(matchId) {
       return !!db.get('SELECT 1 FROM results WHERE match_id=? LIMIT 1',[matchId])
     },
-    record(matchId, gameId, mode, rows, now) {
+    record(matchId, gameId, mode, rows, now, gathering) {
       transaction(() => {
-        for (const {uid, change} of rows) {
+        if (gathering && /^[a-f0-9]{20}$/.test(gathering)) {
+          db.run(`INSERT INTO account_gatherings(match_id,gathering) VALUES(?,?)
+            ON CONFLICT(match_id) DO NOTHING`,[matchId,gathering])
+        }
+        for (const {uid, change, feats} of rows) {
           db.run(`INSERT INTO results(uid,match_id,game_id,mode,change,at) VALUES(?,?,?,?,?,?)
             ON CONFLICT(uid,match_id) DO NOTHING`, [uid,matchId,gameId,mode,change,now])
+          if (!Array.isArray(feats) || !feats.length || !db.get('SELECT changes() AS n', []).n) continue
+          for (const badge of feats) if (featIds.has(badge)) {
+            db.run(`INSERT INTO account_achievements(uid,badge,earned_at) VALUES(?,?,?)
+              ON CONFLICT(uid,badge) DO NOTHING`, [uid,badge,now])
+          }
         }
       })
     },

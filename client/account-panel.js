@@ -1,4 +1,5 @@
 import { ink, muted, white, yellow } from './draw.js'
+import { growthPanel } from './wardrobe.js'
 
 const pageSize = 4
 const green = '#08735b'
@@ -9,7 +10,7 @@ const digits = value => String(value).padStart(2, '0')
 const rate = (played, won) => played ? Math.round(won * 1000 / played) / 10 + '%' : '—'
 
 // These flags also remove the corresponding copy from single-game releases.
-const modes = typeof ENABLE_DDZ === 'undefined' || ENABLE_DDZ || ENABLE_UNO || ENABLE_POKER || (typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE) ||
+const modes = typeof ENABLE_DDZ === 'undefined' || ENABLE_DDZ || ENABLE_UNO || ENABLE_POKER || (typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE) || (typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC) ||
   (typeof ENABLE_SPY_PRACTICE !== 'undefined' && ENABLE_SPY_PRACTICE) ? [
   { label: '真人局', icon: 'people', note: '这里只统计全部由真人参与的对局' },
   { label: '陪练局', icon: 'robot', note: '有机器人参与的对局都计入陪练局' },
@@ -114,6 +115,7 @@ function recentHeader(ui, w, y, pages, page, s, a, clipTop) {
 }
 
 export function accountPanel(ui, s, a, w) {
+  if (s.modal?.type === 'growth') return growthPanel(ui,s,a,w)
   if (s.modal?.type !== 'stats') return null
   const { account, modal } = s
   const { text, box, hit, line, button } = ui

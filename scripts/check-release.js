@@ -7,13 +7,24 @@ const build=GAMES=>execFileSync(process.execPath,['scripts/build.js','--release'
   stdio:'inherit'
 })
 const read=name=>readFileSync(fixture+name,'utf8')
+build('sync')
+assert.deepEqual(JSON.parse(read('web/games.json')),['sync'])
+for(const file of ['wechat/game.js','web/app.js']){
+  const code=read(file)
+  assert.match(code,/默契大考验/)
+  assert.match(code,/机器人难度/)
+  assert.match(code,/单人陪练/)
+  assert.doesNotMatch(code,/德州扑克|谁是卧底|拆弹搭档|抓漏报|王炸/)
+  assert.deepEqual(readdirSync(fixture+file.split('/')[0]+'/assets').sort(),['click.wav','party.png','sync.png'])
+}
+console.log('通过默契大考验独立构建')
 build('fuse')
 assert.deepEqual(JSON.parse(read('web/games.json')),['fuse'])
 for(const file of ['wechat/game.js','web/app.js']){
   const code=read(file)
   assert.match(code,/拆弹搭档/)
   assert.match(code,/队内信号/)
-  assert.doesNotMatch(code,/德州扑克|谁是卧底|抓漏报|王炸/)
+  assert.doesNotMatch(code,/默契大考验|德州扑克|谁是卧底|抓漏报|王炸/)
   assert.deepEqual(readdirSync(fixture+file.split('/')[0]+'/assets').sort(),['click.wav','fuse.png','party.png'])
 }
 console.log('通过拆弹搭档单独构建与资源隔离')

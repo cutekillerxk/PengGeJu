@@ -40,6 +40,12 @@ def safe_number(value):
     return type(value) is int and abs(value) <= (1 << 53) - 1
 
 
+def valid_feats(items):
+    valid = {'triple', 'regular', 'actor', 'detective', 'collector', 'farmer', 'allin', 'hero', 'prophet'}
+    return (isinstance(items, list) and len(items) <= len(valid)
+            and all(isinstance(item, str) and item in valid for item in items))
+
+
 def pending(root):
     directory = root / PENDING
     require(not directory.is_symlink(), 'Invalid pending directory')
@@ -60,11 +66,13 @@ def pending(root):
         job = json.loads(data)
         rows = job.get('rows')
         require(isinstance(job.get('id'), str) and hashlib.sha256(job['id'].encode()).hexdigest() == file.stem
+                and ('gathering' not in job or re.fullmatch(r'[a-f0-9]{20}', str(job['gathering'])))
                 and safe_number(job.get('at')) and job.get('mode') in ('friends', 'practice')
-                and job.get('gameId') in ('ddz', 'poker', 'spy', 'uno', 'fuse')
+                and job.get('gameId') in ('ddz', 'poker', 'spy', 'uno', 'fuse', 'sync')
                 and isinstance(rows, list) and 1 <= len(rows) <= 12
                 and all(isinstance(row, dict) and safe_number(row.get('change'))
-                        and re.fullmatch(r'[1-9][0-9]{7}', str(row.get('uid'))) for row in rows),
+                        and re.fullmatch(r'[1-9][0-9]{7}', str(row.get('uid')))
+                        and valid_feats(row.get('feats', [])) for row in rows),
                 'Invalid pending job')
         jobs[PENDING + '/' + file.name] = data
     return jobs
@@ -105,6 +113,8 @@ def verify(directory):
             if name == DATABASES[0] and db.execute('PRAGMA user_version').fetchone()[0] >= 2:
                 required = {'account_labels', 'account_label_history', 'account_label_batches'}
                 require(required <= tables, 'Account labels missing')
+            if name == DATABASES[0] and db.execute('PRAGMA user_version').fetchone()[0] >= 3:
+                require({'account_looks', 'account_achievements', 'account_gatherings'} <= tables, 'Growth tables missing')
     return info
 
 

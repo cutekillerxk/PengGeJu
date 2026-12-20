@@ -30,13 +30,15 @@ button canvas{width:100%;display:block}
 .heading{margin:38px 0 18px;justify-content:space-between}
 h2{font-size:26px;letter-spacing:-.04em}
 .heading p,footer{color:#54586d;font-size:14px;font-weight:600}
-.grid{display:grid;gap:18px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(6,minmax(0,1fr))}
 .tile{display:block;overflow:hidden;border:var(--edge);box-shadow:3px 4px var(--ink);border-radius:21px;background:white}
+.fresh{position:relative}
+.fresh::before{content:'新玩法';position:absolute;top:9px;left:9px;font-size:12px;font-weight:850;border:2px solid var(--ink);padding:3px 9px;border-radius:16px;transform:rotate(-6deg);background:#adf5db;box-shadow:0 2px var(--ink)}
 .tile img{display:block;width:100%;aspect-ratio:1.52;object-fit:cover;border-bottom:var(--edge)}
 .tile div{padding:13px 14px 16px;position:relative}
 .tile div:after{content:'➜';display:grid;place-items:center;position:absolute;right:13px;bottom:14px;height:28px;width:28px;background:var(--gold);border:2px solid;border-radius:50%}
 .tile h3{font-size:21px;font-weight:900}
-.tile p{margin:5px 0 13px;color:#54586d;font-size:13px;min-height:2.8em}
+.tile p{text-wrap:balance;margin:5px 0 13px;color:#54586d;font-size:13px;min-height:2.8em}
 .tile b{font-size:13px}
 footer{text-align:center;padding:38px 0;line-height:1.8;font-size:13px}
 @media(prefers-reduced-motion:no-preference){
@@ -44,6 +46,7 @@ footer{text-align:center;padding:38px 0;line-height:1.8;font-size:13px}
  @media(hover:hover){.tile:hover,.random:hover,button:hover{transform:translateY(-5px)}}
  .tile:active,.random:active,button:active{transform:translateY(2px)}
 }
+@media(min-width:781px) and (max-width:1090px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.tile p{min-height:1.4em}}
 @media(max-width:960px){
  .dock span{display:none}
  .grid{gap:13px}
@@ -71,7 +74,6 @@ footer{text-align:center;padding:38px 0;line-height:1.8;font-size:13px}
  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 13px}
  .tile{border-radius:17px;box-shadow:2px 3px}
  .tile p{font-size:12px;margin-bottom:7px}
- .tile:last-child{grid-column:1/-1;display:grid;grid-template-columns:44% 1fr}
- .tile:last-child img{aspect-ratio:auto;height:100%;min-height:0;border-bottom:0;border-right:var(--edge)}
+
  footer{font-size:12px;padding:26px 0}
 }
