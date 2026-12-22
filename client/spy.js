@@ -197,7 +197,9 @@ function stage(ui,g,meId,a,local,refresh,x,y,w,clock) {
   text(progress,x+w-2,y+12,13,'#616279',600,'right')
   const compact=(vote||clock)&&ui.height<570
   const tight=compact&&clock
-  const h=tight?54:compact?62:96,ax=x+(compact?31:43),left=x+(compact?62:86)
+  // Voting already has a clock and confirmation button. Keep just the
+  // question (or selected name) here and give the freed space to the seats.
+  const h=vote?(compact?52:68):tight?54:compact?62:96,ax=x+(compact?31:43),left=x+(compact?62:86)
   y+=tight?25:compact?28:34
   box(x,y,w,h,compact?17:21,vote?'#e9e3ff':isMe?'#ffdf73':'#282d56',null)
   const dark=!vote&&!isMe
@@ -214,15 +216,15 @@ function stage(ui,g,meId,a,local,refresh,x,y,w,clock) {
   }
   const me=g.players.find(p=>p.id===meId)
   const name=vote?(who?.name||(me?.voted?'已投票':me?.alive?'谁最可疑？':'等待投票')):isMe?'轮到你发言':speaker.name
-  text(name,left,y+(tight?17:compact?20:33),compact?17:20,fg,900,'left',x+w-left-(clock?10:70))
+  text(name,left,y+(vote?h/2:tight?17:compact?20:33),compact?17:20,fg,900,'left',x+w-left-(clock?10:70))
   const next=g.candidateIds[g.candidateIds.indexOf(g.turnId)+1]
   const nextName=g.players.find(p=>p.id===next)?.name
-  const instruction=vote?(who?'请在下方确认':me?.alive&&!me.voted?'点选一名玩家':'等待大家投完票'):
-    isMe?'用一句话描述，别说出原词':nextName?'正在发言 · 下一位 '+(next===meId?'是你':nextName):'发言结束后投票'
-  text(instruction,left,y+(tight?38:compact?43:65),13,dark?'#e0defc':'#49435b',600,'left',x+w-left-(compact&&!clock?68:12))
+  const instruction=isMe?'用一句话描述，别说出原词':nextName?'正在发言 · 下一位 '+(next===meId?'是你':nextName):'发言结束后投票'
+  if(!vote)text(instruction,left,y+(tight?38:compact?43:65),13,dark?'#e0defc':'#49435b',600,'left',x+w-left-(compact&&!clock?68:12))
   if(!clock){
-    box(x+w-64,y+15,53,30,15,dark?'#454875':'#ffffffad',null)
-    text(seconds+'s',x+w-37,y+30,14,fg,800,'center')
+    const ty=y+(vote?h/2:30)
+    box(x+w-64,ty-15,53,30,15,dark?'#454875':'#ffffffad',null)
+    text(seconds+'s',x+w-37,ty,14,fg,800,'center')
   }
   y+=h+(tight?6:compact?8:12)
   if(!vote&&g.round>0&&(g.tiebreak||g.round>1)&&g.message){
@@ -279,7 +281,13 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
       dot(cx+size*.39,cy+size*.33,9*pop,'#168364','#fff',1.5)
       icon('check',cx+size*.39,cy+size*.33,13*pop,'#fff')
     }
-    text(p.name+(mine?' · 我':''),cx,top+row-(short?30:big?43:36)+(compact?10:0),big?15:13,color,800,'center',cell-3)
+    // Preserve the last characters of similar names in a four-column vote.
+    // The hit label and selected name above the grid remain unabridged.
+    const font=big?15:13,chars=[...p.name]
+    const limit=Math.floor((cell-3)/font)
+    const label=mine?(chars.length+2<=limit?p.name+' · 我':'我 · '+chars.slice(2-limit).join('')):
+      chars.length<=limit?p.name:chars.slice(0,limit-3).join('')+'…'+chars.slice(-2).join('')
+    text(label,cx,top+row-(short?30:big?43:36)+(compact?10:0),font,color,800,'center',cell-3)
     const status=selected?'已选中':data?.online===false&&g.phase!=='ended'?'离线':
       g.phase==='ended'?revealTime(ui,'vote')<.48?'揭晓中':(p.role==='spy'?'卧底':'平民')+(winner?' +1':''):''
     if(!compact)text(status||playerStatus(p,g),cx,top+row-(short?14:big?21:17),big?13:12,winner?'#007654':eligible?'#6744a9':current?INK:'#69677d',600,'center',cell-2)
@@ -320,7 +328,7 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
   const alive=g.players.filter(p=>p.alive)
   const progress=vote?alive.filter(p=>p.voted).length+' / '+alive.length+' 已投票':g.spyCount+' 名卧底'
   const seconds=ui.clock?.seconds??Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
-  const h=tight?(vote?50:80):vote?(large?94:71):speaker.bot?(large?145:112):(large?108:87)
+  const h=vote?(large?68:50):tight?80:speaker.bot?(large?145:112):(large?108:87)
   const phase=vote?'匿名投票':'轮流发言'
   text('第 '+g.round+' 轮 · '+(g.retry?'无人投票，重投':g.tiebreak?'平票加赛':phase),x+1,y+11,14,INK,800)
   text(progress,x+w-2,y+11,13,'#616279',600,'right')
@@ -338,7 +346,7 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
   const left=ax+size/2+13
   const title=vote?(who?.name||(me?.voted?'已投票':me?.alive?'谁最可疑？':'等待投票')):
     mine?(ui.offline?'轮到你了':'轮到你发言'):speaker.name
-  const clockY=bot?ay:y+h/2-13
+  const clockY=bot||vote?ay:y+h/2-13
   const timer=bot?(g.spoken?seconds+'s 后继续':'思考中'):seconds+'s'
   const tw=bot?79:51
   const tx=x+w-11-tw/2
@@ -346,7 +354,7 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
     box(tx-tw/2,clockY-13,tw,26,13,bot?'#514a7c':'#ffffffbb',null)
     text(timer,tx,clockY,13,bot?CREAM:INK,800,'center')
   }
-  text(title,left,clockY+(tight&&vote?3:0),large?20:17,bot?CREAM:INK,900,'left',(clock?x+w:tx-tw/2)-left-6)
+  text(title,left,clockY,large?20:17,bot?CREAM:INK,900,'left',(clock?x+w:tx-tw/2)-left-6)
   if(bot){
     const clue=g.spoken&&g.clues.find(c=>c.id===speaker.id&&clueKey(c)===clueKey(g))
     const top=ay+size/2+7
@@ -354,11 +362,10 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
     box(x+10,top,w-20,height,12,CREAM,null)
     ui.line([ax-6,top+1,ax,top-6,ax+6,top+1],null,0,CREAM)
     clueText(ui,clue?.text||'正在想线索…',x+w/2,top+height/2,w-38,large?19:16,INK,800,true)
-  }else{
-    const copy=vote?(who?'请在下方确认':me?.alive&&!me.voted?'点选一名玩家':'等待大家投完票'):
-      mine?(ui.offline?'想一句不含原词的描述':'用一句话描述，别说出原词'):'正在现场发言'
-    text(copy,left,y+h/2+(vote?tight?11:14:8),13,'#49435b',600,'left',x+w-left-8)
-    if(!vote)text(ui.offline?'无需录音，想好后点「下一位」':'机器人听不到你的声音',left,y+h/2+27,12,'#49435b',600,'left',x+w-left-8)
+  }else if(!vote){
+    const copy=mine?(ui.offline?'想一句不含原词的描述':'用一句话描述，别说出原词'):'正在现场发言'
+    text(copy,left,y+h/2+8,13,'#49435b',600,'left',x+w-left-8)
+    text(ui.offline?'无需录音，想好后点「下一位」':'机器人听不到你的声音',left,y+h/2+27,12,'#49435b',600,'left',x+w-left-8)
   }
   y+=h+(tight?6:9)
   if(!vote&&!g.tiebreak&&g.round>1&&g.message){
@@ -412,39 +419,45 @@ function clueList(ui,g,meId,canVote,local,refresh,a,x,y,w,large,reserve,tight) {
         local.cluePage=target;refresh()
       })
     }
-  }else text('第 '+g.round+' 轮',x+w-3,y+19,13,'#626479',600,'right')
+  }
   y+=tight?39:41
   const people=g.players.filter(p=>p.id!==meId)
   const row=Math.min(94,Math.max(tight?62:63,Math.floor((ui.height-y-(canVote?60+reserve:0))/people.length)))
   const size=row>76?46:36
   for(const p of people){
     const active=p.id===g.turnId
+    // The live clue is already in the speech bubble above the list. On
+    // older pages keep the previous clue here even for the same speaker.
+    const live=active&&!past&&g.phase==='speak'
     const eligible=canVote&&p.alive&&g.candidateIds.includes(p.id)
     const selected=eligible&&local.voteTarget===p.id
     const clue=lines.get(p.id)
     const prior=!past&&!clue&&g.phase==='vote'&&p.bot&&g.clues.slice().reverse().find(c=>c.id===p.id)
     const bg=selected?'#ffdf73':active?'#ece6ff':!p.alive?'#edebe6':eligible?'#f4efff':'#f6f2eb'
     const color=!p.alive?'#797381':INK
-    const cx=x+size/2+9, cy=y+(row-6)/2
+    const height=live?Math.min(row,size+16):row
+    const cx=x+size/2+9, cy=y+(height-6)/2
     const left=x+size+20
-    box(x,y,w,row-6,15,bg,selected?INK:active?'#795ab5':null,1.8)
+    box(x,y,w,height-6,15,bg,selected?INK:active?'#795ab5':null,1.8)
     avatar(p.avatar,cx,cy,size,undefined,p.id)
     ui.seat(p.id,cx,cy,size/2)
     ballot(ui,p,cx,cy,size)
-    text(p.name,left,y+row*.21,large?15:14,color,800,'left',w-size-123)
+    const nameY=live?cy:y+row*.21
+    text(p.name,left,nameY,large?15:14,color,800,'left',w-size-123)
     if(eligible){
       dot(x+w-19,y+row*.22,9,selected?INK:CREAM,selected?INK:'#a695c7',1.6)
       if(selected)icon('check',x+w-19,y+row*.22,14,CREAM)
       hit('选择'+p.name,x,y,w,row-5,()=>{
         local.voteTarget=selected?null:p.id;refresh()
       })
-    }else if(!canVote&&ui.allowReact)hit('互动 '+p.name,x,y,w,row-6,()=>a.react(p.id))
+    }else if(!canVote&&ui.allowReact)hit('互动 '+p.name,x,y,w,height-6,()=>a.react(p.id))
     const status=prior?'第 '+prior.round+' 轮'+(prior.tiebreak?'加赛':''):selected?'已选中':
-      eligible?'点选投票':!p.alive?'已出局':active?'发言中':
+      eligible?'':!p.alive?'已出局':active?'发言中':
       g.tiebreak&&!g.candidateIds.includes(p.id)?'未参加加赛':g.phase==='vote'?playerStatus(p,g):''
-    if(status)text(status,x+w-(eligible?34:12),y+row*.21,12,selected?INK:'#67538a',700,'right')
+    if(status)text(status,x+w-(eligible?34:12),nameY,12,selected?INK:'#67538a',700,'right')
+    if(live){y+=height;continue}
     const waiting=!past&&g.phase==='speak'&&p.alive&&g.candidateIds.indexOf(p.id)>=g.candidateIds.indexOf(g.turnId)
-    const note=!p.bot?'现场发言':waiting?(active?'正在想线索…':'等待发言'):'本轮没有线索'
+    const note=!p.bot?'现场发言':waiting?'等待发言':'本轮没有线索'
     clueText(ui,clue||prior?.text||note,left,cy+row*.14,w-size-31,row>76?15:13,clue?color:'#666477',clue?600:500)
     y+=row
   }

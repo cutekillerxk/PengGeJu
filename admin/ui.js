@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id)
 const ticket = location.hash.slice(1) || sessionStorage.getItem('viewer')
 if(ticket) sessionStorage.setItem('viewer',ticket)
 history.replaceState(null,'','/')
-const games={spy:'谁是卧底',uno:'UNO',ddz:'斗地主',poker:'德州扑克',fuse:'拆弹搭档',sync:'默契大考验',dice:'吹牛骰子',sketch:'你画我猜'}
+const games={spy:'谁是卧底',uno:'UNO',ddz:'斗地主',poker:'德州扑克',fuse:'拆弹搭档',sync:'默契大考验',dice:'吹牛骰子',sketch:'你画我猜',tianji:'田忌赛马'}
 const modes={friends:'无机器人局',practice:'陪练局'}
 const labels={normal:'正常',suspect:'疑似测试',test:'测试'}
 const labelFilters={all:'全部标签',...labels}
@@ -400,7 +400,8 @@ async function details(page=1){
     $('identity').replaceChildren(portrait(u.avatar),box)
     scores(report.stats,mode)
     for(const r of report.recent){
-      const result=r.won?'胜':r.gameId==='poker'&&r.change===0?'平':'负'
+      const result=r.won?'胜':r.gameId==='poker'&&r.change===0?'平':
+        r.gameId==='tianji'&&r.change===0?'未胜':'负'
       row($('records'),[date(r.at),badge(r.gameId),modes[r.mode],result,points(r.change)])
     }
     $('blank').textContent=report.total?'':'该筛选下还没有对局记录'

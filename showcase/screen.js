@@ -1,4 +1,5 @@
 import {examples} from '../server/bots/sketch.js'
+import {laneLabel} from '../server/games/tianji-rules.js'
 import {$,start} from '../client/screen/board.js'
 
 // Entirely fictional and self-contained. This entry point does not import
@@ -24,7 +25,31 @@ const games={
     options:['山里露营','海边度假','窝在家里','夜市扫街'],result:null}],
   dice:['吹牛骰子',4,'bid',{round:2,total:3,wild:true,bid:{id:'0',count:7,face:5}}],
   sketch:['你画我猜',6,'draw',{round:2,total:6,length:2,category:'自然',ink:examples['雪人'].slice(0,3).join(''),rev:3}],
+  tianji:['田忌赛马',4,'arrange',{turnId:null,revealed:0,winnerIds:[]}],
   recap:['精彩回顾',6]
+}
+
+// Four fictional hands. Only revealed lanes are passed to the display.
+const raceHands=[
+  [['9c'],['Th','Qd'],['6s','7s','8s']],
+  [['Ah'],['5d','4h'],['5s','6c','7d']],
+  [['Kc'],['8h','4d'],['2d','2s','4s']],
+  [['Js'],['Ac','7c'],['Ad','Td','3d']],
+]
+function raceFrame(room,step){
+  const revealed=Math.min(step,3),ended=step===4,now=Date.now()
+  const players=room.players.map((p,i)=>{
+    const lanes=raceHands[i].slice(0,revealed).map((cards,j)=>({
+      cards,label:laneLabel(j,cards),won:i===[1,0,0][j],
+    }))
+    return {...p,done:step>0||i!==1,lanes,points:lanes.filter(l=>l.won).length}
+  })
+  const game={...room.game,phase:ended?'ended':step?'show':'arrange',revealed,players,seq:step+1,
+    clockMs:step?4000:45000,deadline:ended?null:now+(step?4000:17000),winnerIds:ended?['0']:[]}
+  cheer.hidden=ended||step===0
+  const festival=ended?{...room.festival,phase:'awards',completed:room.festival.round}:room.festival
+  render({now,room:{...room,game,festival,partyCount:ended?room.partyCount+1:room.partyCount}})
+  if(!ended)example=setTimeout(()=>raceFrame(room,step+1),step?4000:5000)
 }
 const plan=['sync','spy','fuse','ddz','poker']
 const ranking=[29,27,25,25,18,16,11,8].map((points,i)=>({
@@ -71,13 +96,14 @@ function show(){
     skipped:[],ranking:game?[]:ranking,awards:game?[]:awards}
   const room={gameId:game?id:'poker',serial:++serial,partyCount:8,players,game,ranking:players,highlights,
     view:game?'table':id,festival}
-  render({now,room})
   gift.hidden=!game
   cheer.hidden=!['poker','ddz','dice'].includes(id)
   cheer.onclick=()=>render({type:'screenReact',serial,kind:'cheer',id:'2',targetId:null,chorus:true,count:3})
   gift.onclick=()=>render({type:'screenReact',serial,kind:'flower',id:'0',targetId:String(n-1)})
-  if(!game)return
+  if(!game)return render({now,room})
   timer=setTimeout(show,duration)
+  if(id==='tianji')return raceFrame(room,0)
+  render({now,room})
   // Simulate only public state changes, using the same renderer as a live room.
   example=setTimeout(()=>{
     const next={...game,seq:2,players:game.players.map(p=>({...p}))}

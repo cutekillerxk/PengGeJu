@@ -41,7 +41,15 @@ test('玩家联机脚本统一使用自建服务，独立模拟夹具保留回�
       continue
     }
     assert.doesNotMatch(source, /TEST_URL|PG_INVITE_CODE/, name)
-    if (['ddz-selection-playtest.js', 'poker-social-playtest.js'].includes(name)) {
+    if (name === 'quality-playtest.js') {
+      // The canvas fixture has no listening server. Both HTTP and WebSocket
+      // are intercepted locally, including attempts at outbound navigation.
+      assert.match(source, /requireIsolatedTest\(\)/)
+      assert.ok(source.includes("const base='http://127.0.0.1/'"))
+      assert.ok(source.includes("context.route('**/*'")&&source.includes('return route.abort()'))
+      assert.ok(source.includes('context.routeWebSocket(/.*/')&&source.includes('return ws.close()'))
+      assert.doesNotMatch(source, /https:\/\/|wss?:\/\/|route\.continue\(|connectToServer\(|\.listen\(/)
+    } else if (['ddz-selection-playtest.js', 'poker-social-playtest.js'].includes(name)) {
       assert.match(source, /requireIsolatedTest\(\)/, name)
       assert.match(source, /listen\(0,\s*'127\.0\.0\.1'\)/, name)
     } else {

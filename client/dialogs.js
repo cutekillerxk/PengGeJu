@@ -74,7 +74,7 @@ export function dialogs(ui,s,a,platform,W,H){
   const listY=choose?68:practice?111:130
   const grid=list.length>4
   const tileW=(inner-10)/2
-  const stride=Math.min(95,Math.max(76,Math.floor((H-listY-(choose?72:42))/Math.ceil(list.length/2))))
+  const stride=Math.min(95,Math.max(list.length>8?68:76,Math.floor((H-listY-(choose?72:42))/Math.ceil(list.length/2))))
   const listHeight=grid?Math.ceil(list.length/2)*stride:76*list.length
   const sketchSolo=room?.sketchPractice&&(room.game?.solo??room.players.filter(p=>p.seated&&p.online).length===2)
   const rules=((offline||sketchSolo)&&info?.soloRules||info?.rules)?.map(v=>wrap(ui,v,inner-32,14))
@@ -96,7 +96,12 @@ export function dialogs(ui,s,a,platform,W,H){
       break
     case 'invite':title='邀请好友';h=platform.wechat?256:428;break
     case 'manage':title=player?.name||'玩家已离开';h=222;break
-    case 'menu':title=offline?'单机菜单':'房间 '+room.code;h=(room.game&&host?475:415)-(offline?61:0)+(modeEntry?56:0);break
+    case 'menu':{
+      title=offline?'单机菜单':'房间 '+room.code
+      const roomRows=offline?1:modeEntry?3:2
+      h=68+roomRows*47+18+3*47+20+65
+      break
+    }
     case 'end':title=offline?'返回对局设置？':'结束本局？';h=204;break
     case 'leave':title=offline?'返回游戏厅？':'退出房间？';h=204;break
     case 'kick':title=(typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&player?.bot?'移出机器人？':'移出玩家？';h=204;break
@@ -157,20 +162,23 @@ export function dialogs(ui,s,a,platform,W,H){
           :g.range+' 人  ·  '+g.time+' 分钟'
         const active=current||ui.hot===label||ui.down===label
         const height=grid?stride-10:64
-        const width=grid?tileW:inner
-        box(left,top,width,height,14,active?g.tagColor:white,ink,1.8,2)
-        if(grid){
+        const soloRow=grid&&i===list.length-1&&i%2===0
+        const width=grid&&!soloRow?tileW:inner
+        box(left,top,width,height,14,active?g.tagColor:white,active?ink:'#ded8ce',active?1.8:1.4,active?1.5:0)
+        const detail=choose?room.next?.choices?.find(c=>c.id===g.id):null
+        const hint=current?'正在玩':detail?.need?'还差 '+detail.need+' 人':detail?.wait?detail.wait+' 人排队':meta
+        if(grid&&!soloRow){
           const cy=top+height*.37,side=Math.min(44,width*.27)
           art(g.id,left+8,cy-side/2,side,side,9)
           text(g.title,left+side+13,cy,width<140?13:15,ink,800,'left',width-side-18)
-          const detail=choose?room.next?.choices?.find(c=>c.id===g.id):null
-          const hint=current?'正在玩':detail?.need?'还差 '+detail.need+' 人':detail?.wait?detail.wait+' 人排队':meta
-          text(hint,left+width/2,top+height-15,12,active?ink:muted,600,'center',width-10)
+          const copy=width<144?hint.replace(/\s*·\s*/,' · ').replace(' 人桌',' 人').replace('测试局 · ','测试 · '):hint
+          text(copy,left+width/2,top+height-15,width<132?11:12,active?ink:muted,600,'center',width-8)
         }else{
-          art(g.id,27,top+7,67,50,10)
-          text(g.title,106,top+20,16)
-          text(meta,106,top+44,w<310?12:13,muted,500,'left',w-155)
-          icon(current?'check':'arrow',w-44,top+32,21)
+          const cy=top+height/2
+          art(g.id,27,cy-24,67,48,10)
+          text(g.title,106,cy-11,16)
+          text(hint,106,cy+12,w<310?12:13,muted,500,'left',w-155)
+          icon(current?'check':'arrow',w-44,cy,21)
         }
         hit(label,left,top,width,height,()=>{
           if(current)return a.close()
@@ -182,7 +190,7 @@ export function dialogs(ui,s,a,platform,W,H){
       if(choose)text('换游戏后，其他玩家需要重新准备',w/2,h-30,13,muted,500,'center')
     }else if(m.type==='join'){
       identity()
-      text('输入 6 位房间号',21,141,14)
+      text(s.code.length===6?'已填入房间号，点数字可修改':'输入 6 位房间号',21,141,14)
       const slot=(inner-25)/6
       for(let i=0;i<6;i++){
         const x=20+(slot+5)*i
@@ -243,34 +251,52 @@ export function dialogs(ui,s,a,platform,W,H){
       wide('转让房主',76,()=>a.send({type:'transfer',id:m.arg}),yellow,{disabled:!player?.online})
       wide('移出房间',143,()=>a.open('kick',m.arg),'#ffb4a9',{disabled:!player})
     }else if(m.type==='menu'){
-      const half=(inner-10)/2
-      const duo=(index,label,top,action,fill=white,opts={})=>
-        button(label,20+(half+10)*index,top,half,46,action,fill,{size:w<320?13:15,...opts})
-      if(offline)wide('本次战报',67,()=>a.open('party'),'#baf2dd')
+      // A single surface per group leaves the table controls and the
+      // personal preferences visually distinct, even on a small phone.
+      const rows=offline?1:modeEntry?3:2
+      const height=47
+      const top=68+rows*height+18
+      const split=!!room.game&&host
+      const option=(label,fn,state)=>({label,fn,state})
+      const row=(y,l,r)=>{
+        const width=r?inner/2:inner
+        if(r)ui.line([20+width,y+11,20+width,y+height-11],'#dad8dd',1.2)
+        for(const [i,item] of (r?[l,r]:[l]).entries()){
+          const x=20+i*width
+          const {label,fn,state}=item
+          const color=state==='leave'?'#ab3946':state==='on'?'#127359':state==='invite'?'#514080':ink
+          if(ui.down===label||ui.hot===label)box(x+3,y+3,width-6,height-6,11,'#ffe59a',null)
+          if(state==='on'||state==='off'){
+            ui.dot(x+15,y+height/2,4,state==='on'?'#179572':'#b1acb4')
+          }
+          const indent=state==='on'||state==='off'?23:13
+          text(label,x+indent,y+height/2,w<320?13:14,color,800,'left',width-indent-18)
+          if(state!=='on'&&state!=='off')icon('arrow',x+width-13,y+height/2,13,color)
+          hit(label,x,y,width,height,fn)
+        }
+      }
+      const group=(y,n,fill)=>{
+        box(20,y,inner,n*height,16,fill,'#e5e1d9',1.1)
+        for(let i=1;i<n;i++)ui.line([31,y+i*height,w-31,y+i*height],'#e2dfdb',1)
+      }
+      group(68,rows,'#f0edff')
+      if(offline)row(68,option('本次战报',()=>a.open('party')))
       else{
-        if(host){
-          duo(0,'邀请好友',67,()=>a.open('invite'),yellow,{icon:'share'})
-          duo(1,'聚会大屏',67,()=>a.open('screen'),s.display?.status==='live'?'#a7eed6':'#d7eeff')
-        }else wide('邀请好友',67,()=>a.open('invite'),yellow,{icon:'share'})
-        duo(0,'上桌与观战',128,()=>a.open('seating'),'#baf2dd')
-        duo(1,'聚会战报',128,()=>a.open('party'),'#e4dcff')
+        row(68,option('邀请好友',()=>a.open('invite'),'invite'),
+          host&&option('聚会大屏',()=>a.open('screen'),s.display?.status==='live'?'on':'invite'))
+        row(68+height,option('上桌与观战',()=>a.open('seating')),option('聚会战报',()=>a.open('party')))
+        if(modeEntry)row(68+height*2,option(inSeries?'聚会积分榜':'聚会模式',()=>a.open('festival',inSeries?'ranking':'plan')))
       }
-      if(modeEntry)wide(inSeries?'聚会积分榜':'聚会模式',188,()=>a.open('festival',inSeries?'ranking':'plan'),'#ffebae',{icon:'spark'})
-      const top=offline?128:modeEntry?245:189
-      duo(0,s.sound?'关闭音效':'开启音效',top,a.toggleSound,white,{icon:s.sound?'sound':'mute'})
-      duo(1,s.reducedMotion?'开启动效':'减弱动效',top,a.toggleMotion)
-      duo(0,'桌面主题',top+54,()=>a.open('theme'),'#dfd7ff')
-      duo(1,'音效设置',top+54,()=>a.open('mixer'),'#acecde')
-      const bubble=s.quiet?'显示互动气泡':'隐藏互动气泡'
-      if(platform.vibrate){
-        duo(0,s.vibration?'关闭振动':'开启振动',top+108,a.toggleVibration,'#f3f0ff')
-        duo(1,bubble,top+108,a.toggleQuiet,'#f3f0ff',{size:13})
-      }else{
-        text(bubble,w/2,top+128,14,muted,700,'center')
-        hit(bubble,20,top+107,inner,43,a.toggleQuiet)
-      }
-      if(room.game&&host)wide(offline?'对局设置':'回到房间',top+160,()=>room.game.phase==='ended'?a.send({type:'lobby'}):a.open('end'),white)
-      wide(offline?'返回游戏厅':'退出房间',h-69,()=>a.open('leave'),'#ffb4a9')
+      group(top,3,white)
+      const toggle=(on,offLabel,onLabel,fn)=>option(on?offLabel:onLabel,fn,on?'on':'off')
+      row(top,toggle(s.sound,'关闭音效','开启音效',a.toggleSound),option('音效设置',()=>a.open('mixer')))
+      row(top+height,toggle(!s.reducedMotion,'减弱动效','开启动效',a.toggleMotion),option('桌面主题',()=>a.open('theme')))
+      row(top+height*2,toggle(!s.quiet,'隐藏互动气泡','显示互动气泡',a.toggleQuiet),
+        platform.vibrate&&toggle(s.vibration,'关闭振动','开启振动',a.toggleVibration))
+      const exit=option(offline?'返回游戏厅':'退出房间',()=>a.open('leave'),'leave')
+      const back=option(offline?'对局设置':'回到房间',()=>room.game?.phase==='ended'?a.send({type:'lobby'}):a.open('end'))
+      group(h-65,1,'#fff1ec')
+      row(h-65,split?back:exit,split&&exit)
     }else{
       const kick=m.type==='kick',leave=m.type==='leave'
       const prompt=offline?(leave?'将结束本次单机游戏并清空战报。':'当前对局结束，本局不计分。'):

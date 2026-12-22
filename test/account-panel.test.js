@@ -124,6 +124,21 @@ test('最近对局按设备时间倒序显示并可翻页，净收益为零的�
   assert.equal(draw().copy, first.copy)
 })
 
+test('田忌赛马 · 战绩中 0 分涵盖平局和落败，真人与陪练均显示未胜', () => {
+  const game = {id:'tianji', title:'田忌赛马', practiceSize:2}
+  const recent = ['friends','practice'].flatMap(mode => [0,1].map(change => ({
+    mode, change, won:change > 0, gameId:game.id, at:Date.now(),
+  })))
+  const { draw } = fixture(288, [game], {...account, recent})
+  const first = draw()
+  first.hits.get('陪练局')()
+  for (const {copy} of [first, draw()]) {
+    assert.match(copy, /田忌赛马 未胜/)
+    assert.match(copy, /田忌赛马 胜 /)
+    assert.doesNotMatch(copy, /田忌赛马 [负平]/)
+  }
+})
+
 test('仅卧底版本隐藏不可用游戏、陪练页签及对应文案，空记录有提示', () => {
   const spy = [games[0]]
   const only = fixture(288, spy).draw()

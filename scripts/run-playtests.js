@@ -9,11 +9,11 @@ requireIsolatedTest()
 // addresses, user credentials or the management tool's --cloud option.
 const scripts = {
   festival: 'festival-playtest.js', screen: 'screen-playtest.js', next: 'next-playtest.js', growth: 'growth-playtest.js', sync: 'sync-playtest.js',
-  dice: 'dice-playtest.js', sketch: 'sketch-playtest.js',
+  dice: 'dice-playtest.js', sketch: 'sketch-playtest.js', tianji: 'tianji-playtest.js',
   gifts: 'gift-playtest.js',
   'spy-bots': 'spy-practice-playtest.js', bots: 'bot-playtest.js', uno: 'uno-playtest.js',
   'ddz-bots': 'ddz-bot-playtest.js', ddz: 'ddz-playtest.js', fuse: 'fuse-playtest.js',
-  live: 'live-playtest.js', exchange: 'exchange-playtest.js', feel: 'feel-playtest.js', motion: 'motion-playtest.js', account: 'account-playtest.js', 'spy-library': 'spy-library-playtest.js',
+  lobby: 'lobby-playtest.js', live: 'live-playtest.js', exchange: 'exchange-playtest.js', feel: 'feel-playtest.js', motion: 'motion-playtest.js', account: 'account-playtest.js', 'spy-library': 'spy-library-playtest.js',
   'ddz-selection': 'ddz-selection-playtest.js', clock: 'clock-playtest.js', 'poker-help': 'poker-help-playtest.js',
   'poker-social': 'poker-social-playtest.js', play: 'playtest.js', party: 'party-playtest.js',
   wechat: 'wechat-smoke.js', practice: 'practice-playtest.js', tour: 'tour-playtest.js',

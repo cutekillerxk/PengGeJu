@@ -9,11 +9,12 @@ export function planBots(room, now) {
   const { game, gameId } = room
   room.botJobs = []
   if (game.phase === 'ended' || !games.get(gameId).practiceSize) return
-  if (gameId === 'sync') {
+  if (gameId === 'sync' || gameId === 'tianji') {
     const pending=game.players.filter(p=>p.bot&&!p.done)
     if(pending.length){
       const {id}=pending[randomInt(pending.length)]
-      const delay=game.phase==='result'?randomInt(240,440):randomInt(300,650)
+      const delay=gameId==='tianji'?randomInt(810,1500):
+        game.phase==='result'?randomInt(240,440):randomInt(300,650)
       room.botJobs.push({id,at:now+delay})
     }
     return

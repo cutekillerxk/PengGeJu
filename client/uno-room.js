@@ -14,29 +14,33 @@ export function ruleChange(before,after){
 }
 
 export function unoLobby(ui,s,a,host,y){
-  const {width:w,box,art,text,hit,button,line}=ui
+  const {width:w,box,art,text,hit}=ui
   const o=s.room.uno,party=o.mode==='party'
   const openRules=()=>a.open('rules','uno')
-  box(2,y,w-6,196,18,white,ink,2,3)
-  art('uno',13,y+11,63,53,10)
-  box(13,y+11,63,53,10,null,ink,1.3)
-  text('UNO',87,y+24,20,ink,900)
-  text('2–10 人  ·  7 张起手',87,y+48,12,muted,500)
-  hit('查看玩法',5,y+5,w-103,61,openRules)
-  if(s.offline)text('单机',w-20,y+36,13,muted,700,'right')
-  else if(host&&s.games.length>1)button('换游戏',w-86,y+19,68,34,()=>a.open('switch','uno'),peach,{size:14})
-  else text(host?'房主':'好友房',w-20,y+36,13,muted,700,'right')
-  line([17,y+75,w-19,y+75],'#e7e4de',1.5)
-  text(modeName(o,s.offline),17,y+97,16)
-  text('15 秒 / 回合  ·  '+(o.timed?'限时 5 分钟':'不限时'),w-18,y+97,12,muted,500,'right')
-  const tag=o.challenge?'可质疑 +4':'不可质疑 +4'
-  box(16,y+113,91,24,7,o.challenge?'#dcf7ed':'#f0eff4',null)
-  text(tag,61,y+125,12,o.challenge?'#116248':muted,700,'center')
-  text(party?'可叠加 · 7 换手 · 0 轮换 · 扇子':'不叠加 · 7 和 0 是数字牌',116,y+125,12,ink,500,'left',w-127)
-  const bw=(w-46)/2
-  button('查看规则',16,y+148,host?bw:w-34,35,openRules,white,{icon:'help',size:14})
-  if(host)button('修改房规',w-18-bw,y+148,bw,35,()=>a.open('settings','uno'),yellow,{icon:'pencil',size:14})
-  return y+226
+  const change=host&&!s.offline&&s.games.length>1
+  art('uno',4,y+3,65,52,11)
+  text('UNO',80,y+17,18,ink,900)
+  text('2–10 人 · 7 张起手',80,y+41,12,muted,500)
+  hit('查看玩法',2,y,w-94,58,openRules)
+  const label=change?'换游戏':'查看规则'
+  box(w-78,y+10,74,38,12,ui.down===label?yellow:'#eeebfa',null)
+  text(label,w-41,y+29,14,'#514080',800,'center')
+  hit(label,w-86,y+5,84,48,()=>change?a.open('switch','uno'):openRules())
+  // The room needs the settings people picked. The help sheet already
+  // explains initial cards, timers and the effects of individual cards.
+  const hint=(o.challenge?'+4 可质疑':'+4 不可质疑')+(party?' · 可叠加':' · 不叠加')
+  const setting='修改房规'
+  box(2,y+66,w-6,56,14,'#e6f7ee',null)
+  text(modeName(o,s.offline)+(o.timed?' · 限时 5 分钟':' · 不限时'),14,y+82,13,ink,800,'left',w-116)
+  text(hint,14,y+105,12,'#20634f',600,'left',w-116)
+  if(host){
+    box(w-95,y+75,81,38,11,ui.down===setting?yellow:white,null)
+    text(setting,w-54,y+94,14,'#116248',800,'center')
+    hit(setting,2,y+66,w-6,56,()=>a.open('settings','uno'))
+  }else if(!s.offline){
+    text('15 秒 / 回合',w-17,y+94,12,'#20634f',600,'right')
+  }
+  return y+135
 }
 
 function settingPanel(ui,s,a,w){

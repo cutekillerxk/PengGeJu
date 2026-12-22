@@ -104,6 +104,18 @@ function syncMoments(hand, g, offer) {
   }
 }
 
+function tianjiMoments(g, offer) {
+  const winners = g.players.filter(p => g.winnerIds.includes(p.id))
+  if (!winners.length) return offer(20, 'finish', '不分高下', '三道比完，全桌同分，打成平局')
+  const p = winners[0]
+  if (winners.length > 1) return offer(45, 'finish', '并驾齐驱',
+    winners.length + ' 位玩家各赢下 ' + p.points + ' 道，并列第一')
+  if (p.points === 3) return offer(82, 'sweep', '三道全胜', p.name + ' 从高牌一路赢到炸金花，拿满 3 分', p)
+  if (p.points === 2 && !p.lanes[0].won && g.players.some(q => q.lanes[0].won))
+    return offer(74, 'comeback', '后来居上', p.name + ' 前道落后，连赢十点半和炸金花，逆转夺冠', p)
+  offer(35, 'finish', '排兵布阵', p.name + ' 赢下 ' + p.points + ' 道，拿下本局', p)
+}
+
 export function selectMoments(hand, g, players) {
   const entries = []
   function offer(score, kind, title, text, p) {
@@ -115,6 +127,7 @@ export function selectMoments(hand, g, players) {
     case 'ddz': ddzMoments(g, players, offer); break
     case 'uno': unoMoments(hand, g, players, offer); break
     case 'fuse': fuseMoments(g, offer); break
+    case 'tianji': tianjiMoments(g, offer); break
     case 'dice': {
       const top=[...hand.seats.values()].sort((a,b)=>(b.catches||0)-(a.catches||0))[0]
       if(top.catches)offer(55,'caught','当场识破',top.name+' 成功识破了 '+top.catches+' 次吹牛',top)

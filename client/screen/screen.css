@@ -317,3 +317,44 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 .cup-info{display:flex;align-items:center;justify-content:space-between;background:#0c374770;border-radius:.62rem;padding:0 .69rem;gap:.4rem}
 .cup-name{font-size:1rem;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .cup-info canvas{width:9.4rem;height:2.3rem}
+
+/* Six backs while arranging, one simultaneous reveal at a time, then
+   the complete three-lane result. All three views fit an eight-seat TV. */
+.race-start{display:flex;align-items:center;gap:1.3rem}
+.race-slot{display:grid;gap:1.25rem;padding-inline:.65rem}
+.race-slot .blank{width:5rem;height:7rem;border:.17rem solid var(--paper);color:var(--paper);
+  box-shadow:0 .24rem #121739,inset 0 0 0 .2rem #494b92,inset 0 0 0 .28rem #a19ce6;
+  background:repeating-linear-gradient(45deg,#635ec3 0 .48rem,#736bca .48rem .96rem)}
+.race-slot .blank+.blank{margin-left:-2rem}
+.race-slot:nth-child(2) .blank:first-child,.race-slot:nth-child(3) .blank:first-child{transform:translateY(.15rem) rotate(-8deg)}
+.race-slot:nth-child(n+2) .blank:last-child{transform:translateY(.15rem) rotate(8deg)}
+.race-open{display:grid;width:42.5rem;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--rows),auto);
+  grid-auto-flow:column;gap:.6rem .75rem}
+.race-pair{display:grid;align-items:center;grid-template-columns:1fr 10.65rem 5.1rem;gap:.25rem;
+  border-radius:.92rem;min-width:0;padding:.65rem .4rem .8rem .65rem}
+.race-pair:not(.best),.race-line:not(:first-child){background:#0c374793}
+.race-pair .name,.race-label{font-size:1.15rem}
+.race-label{white-space:nowrap}
+.race-pair .cards{gap:.2rem}
+.race-pair .card{width:3.35rem;height:4.6rem;padding:.16rem .25rem;border-width:.11rem;border-radius:.42rem;
+  box-shadow:0 .15rem #c6cec8,0 .26rem var(--night)}
+.race-pair .pip{font-size:1.54rem}
+.race-pair .suit{font-size:2.31rem}
+.race-plus{display:block;color:#15523c;font-size:1.32rem}
+.race-open.compact{gap:.37rem .75rem}
+.compact .race-pair{padding-block:.36rem .52rem}
+.compact .race-pair .card{height:3.05rem;flex-direction:row;align-items:center;justify-content:center;gap:.12rem;padding:0}
+.compact .race-pair .pip,.compact .race-pair .suit{font-size:1.31rem}
+.race-grid{width:42.5rem;gap:.32rem}
+.race-line{display:grid;width:100%;grid-template-columns:8rem 5.75rem 9.15rem 1fr 4rem;align-items:center;gap:.4rem;
+  border-radius:.55rem;font-size:1.14rem;color:var(--mint);padding:.18rem .35rem}
+.race-line .name{font-size:1.22rem;color:var(--paper)}
+.race-result{display:flex;align-items:center;justify-content:center;gap:.36rem;padding:.23rem .2rem;border-radius:.42rem}
+.race-pip{background:var(--paper);padding:.02rem .36rem;border-radius:.23rem;font:900 1.23rem/1.24 Arial,sans-serif}
+.race-pip:not(.red){color:var(--night)}
+.race-total{font-size:1.46rem;color:var(--gold)}
+.race-grid.compact{gap:.14rem}
+.compact .race-line{padding-block:.03rem;font-size:1rem}
+.compact .race-result{padding:.1rem}
+.compact .race-pip,.compact .race-line .name{font-size:1.02rem}
+.compact .race-total{font-size:1.16rem}

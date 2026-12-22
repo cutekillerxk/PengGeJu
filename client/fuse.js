@@ -126,16 +126,18 @@ function roster(ui,g,id,a,y,h,vertical,frame){
     }
     const name=p.alive?p.id===id?'我':p.name:'出局'
     const tx=vertical?cx:cx+size/2+9
+    // Keep the flight anchor, but let the avatar count stand on its own
+    // once the deal lands. A stack of four identical backs added no detail.
     const backs=p.alive&&!frame.privateHand(p.id)&&bw>=131
     if(backs){
       const n=Math.min(5,frame.count(p))
       const x0=x+bw-32
-      for(let j=0;j<n;j++)deck(ui,x0+j*4,cy,20,14,true)
+      if(ui.motion?.deal)for(let j=0;j<n;j++)deck(ui,x0+j*4,cy,20,14,true)
       ui.slots.set(p.id,{x:x0+Math.min(4,n)*4,y:cy,w:14,h:20})
     }
     text(name,tx,vertical?top+rh-8:cy,vertical?11:13,p.alive?ink:muted,800,
-      vertical?'center':'left',vertical?bw-7:bw-size-20-(backs?38:0))
-    hit('互动 '+p.name,x+1,top,bw-2,rh-1,()=>a.react(p.id))
+      vertical?'center':'left',vertical?bw-7:bw-size-20-(backs&&ui.motion?.deal?38:0))
+    if(ui.allowReact!==false)hit('互动 '+p.name,x+1,top,bw-2,rh-1,()=>a.react(p.id))
   }
 }
 
@@ -230,7 +232,7 @@ function desk(ui,g,y,h,frame,draw){
     }
   }
   ctx.restore()
-  const msg=g.lastEvent?.type==='deal'?'同色是搭档 · 头像角标是手牌数':g.message
+  const msg=g.lastEvent?.type==='deal'?'同色为搭档 · 角标为手牌数':g.message
   text(msg,w/2,y+(compact?14:18),compact?12:14,alarm?'#ffdbb9':white,800,'center',w-23)
   deck(ui,cx,cy,cardH)
   if(draw){
@@ -317,7 +319,7 @@ function finish(ui,g,id,a){
   const title=teams[team-1]+(won?' · 我们赢了！':'获胜！')
   text(title,x,head*.39,compact?19:22,yellow,900,'center',w-art-31)
   const saves=g.players.reduce((n,p)=>n+p.saves,0)
-  text('共拆弹 '+saves+' 次 · 胜方每人 +1',x,head*.71,13,white,700,'center',w-art-25)
+  text('全场拆弹 '+saves+' 次',x,head*.71,13,white,700,'center',w-art-25)
   let y=head+15
   for(const n of order){
     const win=n===team
@@ -350,17 +352,14 @@ function reason(g,k){
 }
 
 function controls(ui,g,id,y,h,c,set,use,drawn){
-  const {width:w,text,button,box}=ui
+  const {width:w,text,button}=ui
   const mine=actor(g)===id,alive=seat(g,id).alive
   const size=h<44?15:17
   if(!mine){
-    const next=seat(g,actor(g))
-    const msg=!alive?(ui.offline?'你已出局，搭档仍可为小队争胜':'你已出局，可以给搭档发信号'):
-      g.phase==='rescue'?'等待搭档救援':
-      g.phase==='route'?next.name+' 正在放回炸弹':
-      drawn?(g.lastEvent.id===id?'你':'搭档')+'抽到了「'+face(drawn)+'」':'点手牌看用法 · 点头像互动'
-    box(3,y,w-8,h,14,'#ede8f7',null)
-    text(msg,w/2,y+h/2,14,purple,800,'center',w-21)
+    // The turn already appears in the header. Only a private draw needs
+    // an extra line, and a non-interactive note should not look tappable.
+    if(alive&&drawn)text((g.lastEvent.id===id?'你':'搭档')+'抽到了「'+face(drawn)+'」',
+      w/2,y+h/2,14,purple,800,'center',w-21)
     return
   }
   if(g.phase==='rescue'){
@@ -435,11 +434,13 @@ export function fuse(ui,g,id,act,local,refresh,a){
   const room=height-head-crew-bar-buttonH-partnerH-3*gap-6-reserve
   const handH=rows===2?clamp(room-108,tiny?86:92,small?102:144):(dense?clamp(room-103,54,63):small?63:clamp(height*.122,78,111))
   const tableH=clamp(room-handH,tiny?84:103,302)
-  const tip=mine&&g.phase==='route'?'选放回位置 · 仅你可见':
+  const tip=mine&&g.phase==='route'?'放回位置仅你可见':
     mine&&g.phase==='rescue'?g.canRescue?'消耗一张拆弹牌救搭档':'没有拆弹牌，无法救援':
     c.tool==='gift'?'再选一张牌送给搭档':c.tool?cards[c.tool][2]:
-    !me?.alive?'已出局 · 仍可共享情报':
-    dealing?'发牌中 · 已收到 '+frame.count(me)+' 张':active?'上拖使用 · 还能用 '+(2-g.toolsUsed)+' 张技能牌':'我的手牌 · '+frame.count(me)+' 张'
+    !me?.alive?ui.offline?'已出局 · 为搭档加油':'已出局 · 可给搭档发信号':
+    dealing?'发牌中 · 已收到 '+frame.count(me)+' 张':active?
+      g.toolsUsed>=2?'已用完技能，请抽牌':'上拖使用 · 还可用 '+(2-g.toolsUsed)+' 张技能牌':
+      '我的手牌 · 点牌看用法'
   const cover=(y,h)=>{
     box(w-62,y+h/2-13,58,26,12,'#eae5f6',null)
     text('盖牌',w-33,y+h/2,13,purple,800,'center')
@@ -510,7 +511,8 @@ export function fuse(ui,g,id,act,local,refresh,a){
   }
   y+=handH+gap
   if(clock){
-    ui.actionClock(3,y,w-9,clockH)
+    const spent=g.phase==='play'&&g.toolsUsed>=2
+    ui.actionClock(3,y,w-9,clockH,spent?{label:g.remaining>1?'先抽第 1 张':'请抽牌'}:undefined)
     y+=reserve
   }
   if(!dealing)controls(ui,g,id,y,buttonH,c,set,use,frame.drawn)

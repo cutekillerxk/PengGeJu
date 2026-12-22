@@ -12,6 +12,12 @@ export function feedback(previous,g,me){
     const winners=g.winnerIds||g.winners?.map(v=>v.id)||[]
     return {sound:mine?(winners.includes(me)?'won':'finish'):null,winners}
   }
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.revealed!=null&&['arrange','show'].includes(g.phase)){
+    if(g.phase==='show')return old&&g.revealed!==old.revealed?{sound:'flip'}:null
+    if(!old)return {sound:'reveal',deal:true}
+    const actor=g.players.find(p=>p.done&&!old.players.find(v=>v.id===p.id)?.done)?.id
+    return actor?{actor,ready:true,sound:actor===me?'ready':null}:null
+  }
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&['choose','draw'].includes(g.phase)){
     if(old?.phase!==g.phase)return {sound:mine&&!mine.done?'turn':'flip',actor:g.turnId}
     const actor=g.players.find(p=>p.solved&&!old.players.find(v=>v.id===p.id)?.solved)?.id
@@ -53,6 +59,8 @@ export function feedback(previous,g,me){
 
 export function owesAction(g,id){
   if(!g||!id)return false
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.phase==='arrange')
+    return !!g.players.find(p=>p.id===id&&!p.done)
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&['draw','choose'].includes(g.phase))
     return !!g.players.find(p=>p.id===id&&!p.done)
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&['answer','predict'].includes(g.phase))

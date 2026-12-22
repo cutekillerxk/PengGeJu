@@ -1,6 +1,7 @@
 import { festivalView } from './festival.js'
 import { teamsFor } from './fuse-teams.js'
 import { games } from './game-registry.js'
+import { laneLabel } from './games/tianji-rules.js'
 import { nextPlan } from './next-round.js'
 import { isOnline } from './room-sessions.js'
 import { seating } from './seating.js'
@@ -69,6 +70,22 @@ function table(room, id, profile) {
         winner: ended ? g.winner : null,
         players: roster(p => ({alive: p.alive, confirmed: p.confirmed, voted: p.targetId != null, votes: p.votes})),
       }
+    case 'tianji': {
+      // A locked seat may still hold all six private cards. Rebuild the
+      // visible score from public lanes, even after a cancelled deal.
+      const revealed = !g.voided && (g.phase === 'show' || ended) &&
+        Number.isInteger(g.revealed) && g.revealed >= 1 && g.revealed <= 3 ? g.revealed : 0
+      return {
+        ...base, revealed,
+        players: roster(p => {
+          const lanes = p.lanes.slice(0, revealed).map((lane, i) => {
+            const cards = lane.cards.slice(0, i + 1)
+            return {cards, label: laneLabel(i, cards), won: !!lane.won}
+          })
+          return {done: !!p.done, auto: !!p.auto, points: lanes.filter(l => l.won).length, lanes}
+        }),
+      }
+    }
     case 'sketch': {
       const show = ended || g.phase==='result'
       return {

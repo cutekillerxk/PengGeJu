@@ -4,9 +4,9 @@ import {ink,muted,white,yellow} from './draw.js'
 // desktop and WeChat layouts, even when the selected games change at build time.
 export function tourSteps(games) {
   const steps = [
-    {target:'编辑个人资料',title:'先让朋友认出你',icon:'avatar',lines:['点右上角的头像，改昵称、看战绩。','换手机前，记得在这里备份恢复码。']},
+    {target:'编辑个人资料',title:'先让朋友认出你',icon:'avatar',lines:['点右上角改昵称、选头像。','进房后，朋友就能认出你。']},
     {target:'创建房间',title:'你来组局',icon:'plus',color:'#ffda69',lines:['选好游戏，把邀请或房号发给朋友。','想换游戏，大家留在原房间就行。']},
-    {target:'加入房间',title:'朋友开好房了？',icon:'enter',color:'#cabaff',lines:['输入朋友发来的 6 位房号。','点邀请链接进来，房号会自动填好。']},
+    {target:'加入房间',title:'朋友开好房了？',icon:'enter',color:'#cabaff',lines:['输入 6 位房号，或点朋友的邀请链接。','进房后点「准备好了」，等房主开局。']},
   ]
   if ((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE) && games.some(g=>g.practiceSize)) {
     steps.push({target:'单人陪练',title:'一个人也能试一局',icon:'robot',color:'#93ebce',

@@ -25,7 +25,7 @@ test('管理统计排除管理连接和断开的房间，待补记包含离线�
   params.rooms.set('245623',{gameId:'fuse',players:[online]})
   params.settlementRetry.set(offline,42)
   const result=read()
-  assert.deepEqual(result.games,{spy:0,uno:0,ddz:0,poker:1,fuse:0,sync:0,dice:0,sketch:0})
+  assert.deepEqual(result.games,{spy:0,uno:0,ddz:0,poker:1,fuse:0,sync:0,dice:0,sketch:0,tianji:0})
   assert.equal(result.online,2)
   assert.equal(result.rooms,3)
   assert.equal(result.active,1)

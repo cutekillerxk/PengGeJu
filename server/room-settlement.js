@@ -37,7 +37,7 @@ export function settle(room, now) {
     // The hand owns its original roster. Leaving before the last move
     // cannot erase a loss, and a late spectator never inherits a result.
     const uid = room.match?.uids.get(seat.id)
-    if (adapter.lost(change)) losers.add(seat.id)
+    if (adapter.lost(change, game)) losers.add(seat.id)
     if (uid) results.push({uid,change})
     const p = room.players.find(q => q.id === seat.id)
     if (!p) continue

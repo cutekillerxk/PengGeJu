@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
+import { gameSpecs } from '../server/game-specs.js'
 import { launchPlaytest, openLobby } from './open-lobby.js'
 
 const { url, page, close } = await launchPlaytest({ page: { viewport: { width: 390, height: 844 }, hasTouch: true } })
@@ -54,7 +55,8 @@ async function begin(gameId, title, size) {
   await click('单人陪练')
   await button('陪练' + title).waitFor()
   assert.equal(await button('陪练谁是卧底').count(), 1)
-  assert.equal(await page.getByRole('button',{name:/^陪练/}).count(), 8)
+  assert.equal(await page.getByRole('button',{name:/^陪练/}).count(), gameSpecs.filter(g=>g.practiceSize).length)
+  assert.equal(await button('陪练田忌赛马').count(), 1)
   if (gameId === 'ddz') await click('休闲')
   if (gameId === 'poker') await shot('select')
   await click('陪练' + title)
@@ -139,6 +141,12 @@ try {
   await button('单人陪练').waitFor()
   await shot('home')
   await humanOnly()
+  await begin('tianji','田忌赛马',2)
+  await until(()=>game().players.some(p=>p.bot&&p.done),'陪练未锁定')
+  await click('锁定排阵')
+  await until(()=>game().phase==='show','没有进入逐道揭晓')
+  assert.equal(game().revealed,1)
+  await leave()
   await poker()
   await uno()
   await begin('fuse', '拆弹搭档', 4)

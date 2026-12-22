@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm run build:pages
       - run: npm test
+      - run: npm run test:lobby
+      - run: npm run test:quality
       - run: npm run test:pages
       - uses: actions/upload-pages-artifact@v4
         with:

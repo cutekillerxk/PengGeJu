@@ -169,7 +169,7 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_looks'), [(ALICE, 'leaf')])
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_achievements'), [(BOB, 'actor')])
         self.assertEqual(query(target / DBS[0], 'SELECT * FROM account_gatherings'), [('a'*32,'f'*20)])
-        for game in ['dice', 'sketch']:
+        for game in ['dice', 'sketch', 'tianji']:
             job['gameId'] = game
             job['rows'][0]['feats'] = []
             (self.root / self.retry).write_text(json.dumps(job), encoding='utf-8')

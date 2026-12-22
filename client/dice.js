@@ -18,7 +18,8 @@ const seat=(g,id)=>g.players.find(p=>p.id===id)
 const name=(g,target,id,limit=Infinity)=>{
   if(id===target)return '你'
   const value=seat(g,target).name
-  return [...value].length<=limit?value:[...value].slice(0,limit-1).join('')+'…'
+  const chars=[...value]
+  return chars.length<=limit?value:chars.slice(0,limit-2).join('')+'…'+chars[chars.length-1]
 }
 const called=b=>b.count+' 颗 '+b.face+' 点'
 const wildText=g=>g.wild?'1 点万能':'1 只算 1'
@@ -61,7 +62,7 @@ function announcement(ui,g,id,y,h){
     text('至少叫 '+minimum(g,1)+' 颗 · 任选点数',cx,cy,h<46?15:18,white,800,'center')
     return
   }
-  const label=name(g,b.id,id,6)
+  const label=name(g,b.id,id,Math.min(6,Math.floor((bw-149)/14)-2))
   const x=cx-62+Math.min(61,([...label].length+3)*7)
   text(label+' 叫了',x-5,cy,14,white,700,'right',bw-141)
   text(called(b),x+5,cy,h<46?17:19,gold,900,'left',85)
@@ -193,8 +194,12 @@ function controls(ui,g,act,state,refresh,y,h){
   stepper(ui,25,cy,-1,count===min,update)
   text(count+' 颗',80,cy,20,ink,900,'center')
   stepper(ui,135,cy,1,count===max,update)
-  const hint=face===1&&g.wild?'叫 1 后取消万能':g.bid&&count===g.bid.count?'点数不升，加 1 颗':'全桌共 '+max+' 颗'
-  text(hint,w-6,cy,13,face===1&&g.wild?rose:muted,700,'right',w-167)
+  // The total is already above the cup. Explain only a bidding constraint
+  // or the consequence of choosing 1, including the final possible raise.
+  const hint=face===1&&g.wild?'叫 1 后取消万能':
+    g.bid&&g.bid.count===max?'只能提高点数':
+    g.bid&&count===g.bid.count?'点数不升，加 1 颗':''
+  if(hint)text(hint,w-6,cy,13,face===1&&g.wild?rose:muted,700,'right',w-167)
   const step=(w-5)/6, size=small?28:Math.min(35,step*.59)
   const top=cy+(small?24:29), height=bottom-top-8
   for(let i=1;i<=6;i++){
@@ -220,24 +225,25 @@ function controls(ui,g,act,state,refresh,y,h){
 function waiting(ui,g,id,y){
   const {width:w,text,box}=ui
   box(4,y,w-9,42,14,'#dff5ee',null)
-  text('等 '+name(g,g.turnId,id)+' 叫骰',16,y+21,15,green,800,'left',w-92)
+  text('轮到 '+name(g,g.turnId,id),16,y+21,15,green,800,'left',w-92)
   text(Math.max(0,Math.ceil((g.deadline-ui.now)/1000))+' 秒',w-18,y+21,15,green,800,'right')
   y+=54
-  const calls=g.players.filter(p=>p.lastBid)
+  // The current bid stays on the felt. List only earlier calls here.
+  const calls=g.players.filter(p=>p.lastBid&&p.id!==g.bid?.id)
   if(!calls.length){
-    text('起叫后，轮到你可以加叫或开盅',w/2,y+18,14,muted,700,'center')
-    text('凑够叫的数量，叫的人赢',w/2,y+46,14,muted,700,'center')
-    return
+    if(g.round===1&&g.mine)text(g.bid?'开盅时，够数就算叫家赢':'起叫后，可以加叫或开盅',w/2,y+16,14,muted,700,'center')
+    return y+36
   }
-  text('本轮最近一次叫骰',6,y+10,13,muted,700)
+  text('此前叫点',6,y+10,13,muted,700)
   const cols=w>365&&calls.length>4?3:2
   const width=(w-7)/cols
   calls.forEach((p,i)=>{
     const x=4+(i%cols)*width, cy=y+38+Math.floor(i/cols)*30
-    box(x,cy-13,width-4,26,9,p.id===g.bid.id?gold:white,null)
+    box(x,cy-13,width-4,26,9,white,null)
     text(name(g,p.id,id),x+7,cy,12,ink,800,'left',width-83)
     text(called(p.lastBid),x+width-12,cy,12,green,800,'right')
   })
+  return y+26+Math.ceil(calls.length/cols)*30
 }
 
 function tally(ui,g,id,t){
@@ -361,7 +367,7 @@ export function dice(ui,g,id,act,local,refresh,a){
   const bar=clamp((table-y)*.21,40,58)
   announcement(ui,g,id,y,bar)
   tray(ui,g,local,state,refresh,y+bar,table-y-bar)
-  if(g.turnId===id)controls(ui,g,act,state,refresh,table+7,h)
-  else waiting(ui,g,id,table+7)
+  if(g.turnId!==id)return waiting(ui,g,id,table+7)
+  controls(ui,g,act,state,refresh,table+7,h)
   return table+7+h
 }

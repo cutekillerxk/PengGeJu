@@ -139,7 +139,7 @@ export function run(platform){
       const key=ui.clock.key+'@'+W+'x'+height
       const fresh=key!==ui.focusKey
       ui.focusKey=key
-      if(fresh&&s.room.gameId!=='spy'&&s.room.gameId!=='sync'&&s.room.gameId!=='sketch'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
+      if(fresh&&s.room.gameId!=='spy'&&s.room.gameId!=='sync'&&s.room.gameId!=='sketch'&&s.room.gameId!=='tianji'&&limit>scrollY+1&&ui.clockRect.y+ui.clockRect.h+42>ui.safeBottom){
         scrollY=limit
         ctx.restore()
         return draw(null,true)
@@ -530,6 +530,10 @@ export function run(platform){
       if(!g||!prev?.game||prev.game.phase==='ended'&&g.phase!=='ended'){
         s.local={}
       }
+      if(typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&room.gameId==='tianji'&&resuming){
+        delete s.local.race
+        coverOnRestore=true
+      }
       const sameTable=room.gameId===prev?.gameId
       const old=prev?.game
       if(!sameTable||room.serial!==prev?.serial||!g)s.notice=null
@@ -645,6 +649,7 @@ export function run(platform){
       if(!s.offline&&!hidden&&!resuming&&room.next?.open&&!prev?.next?.open&&room.hostId!==s.session.id&&!s.modal)
         toast('房主发起了投票，点「下一局玩什么」')
       if(s.modal?.type==='next'&&prev?.next?.open&&!room.next?.open)close()
+      if(typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&room.gameId==='tianji'&&g?.phase!==old?.phase)scrollY=0
       if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'&&g){
         const answered=view=>view?.players.find(p=>p.id===s.session.id)?.solved
         if(g.phase!==old?.phase||answered(g)&&!answered(old)){

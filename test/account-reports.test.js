@@ -30,7 +30,7 @@ function sample(t) {
 }
 
 const summary = { users: 4, active: 3, matches: 5, practice: 2 }
-const emptyScores = { spy: 0, uno: 0, ddz: 0, poker: 0, fuse: 0, sync: 0, dice: 0, sketch: 0 }
+const emptyScores = { spy: 0, uno: 0, ddz: 0, poker: 0, fuse: 0, sync: 0, dice: 0, sketch: 0, tianji: 0 }
 const ids = page => page.users.map(p => p.uid)
 
 test('全局概览按局去重，列表按个人分游戏计分，含未完成过游戏的账号', t => {
@@ -47,7 +47,7 @@ test('全局概览按局去重，列表按个人分游戏计分，含未完成�
   assert.deepEqual(first, {
     uid: a, name: 'Max_🍀', avatar: 2, createdAt: first.createdAt, played: 5, won: 3,
     label: 'normal', version: 0,
-    lastAt: 500, scores: { spy: 1, uno: 0, ddz: 4, poker: 10, fuse: 0, sync: 0, dice: 0, sketch: 0 },
+    lastAt: 500, scores: { spy: 1, uno: 0, ddz: 4, poker: 10, fuse: 0, sync: 0, dice: 0, sketch: 0, tianji: 0 },
   })
   const idle = page.users[0]
   assert.deepEqual(idle, {
@@ -174,7 +174,7 @@ test('空库、未知账号和无效查询参数', t => {
         date: '2026-12-' + day,
         active: 0, matches: 0, participations: 0,
       })),
-      games: ['spy', 'uno', 'ddz', 'poker', 'fuse', 'sync', 'dice', 'sketch'].map(gameId => ({
+      games: ['spy', 'uno', 'ddz', 'poker', 'fuse', 'sync', 'dice', 'sketch', 'tianji'].map(gameId => ({
         gameId, matches: 0, practice: 0, active: 0, participations: 0,
       })),
     },

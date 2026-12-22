@@ -81,11 +81,15 @@ function recentRow(ui, w, y, game, entry) {
   const { change } = entry
   const won = positiveWins(game) ? change > 0 : entry.won
   const draw = positiveWins(game) && change === 0
+  // A zero win credit includes both a loss and an all-table tie.
+  const noWin = (typeof ENABLE_TIANJI === 'undefined' || ENABLE_TIANJI) && game.id === 'tianji' && change === 0
+  const neutral = draw || noWin
   const badge = narrow ? 88 : 100
   dot(23, y, 4, game.color)
   text(game.title, 33, y, narrow ? 12 : 13, ink, 700)
-  box(badge, y - 10, 23, 20, 7, won ? '#c6f3db' : draw ? '#e3e8f1' : '#ffe0da', null)
-  text(won ? '胜' : draw ? '平' : '负', badge + 11.5, y, 12, won ? green : draw ? muted : berry, 800, 'center')
+  box(badge, y - 10, 23, 20, 7, won ? '#c6f3db' : neutral ? '#e3e8f1' : '#ffe0da', null)
+  text(won ? '胜' : draw ? '平' : noWin ? '未胜' : '负', badge + 11.5, y, noWin ? 10 : 12,
+    won ? green : neutral ? muted : berry, 800, 'center')
   const amount = signed(change)
   const compact = narrow || amount.length > 6
   text(dateLabel(entry.at), badge + 30, y, compact ? 10 : 11, muted, 500)

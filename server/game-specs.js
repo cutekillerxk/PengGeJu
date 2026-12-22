@@ -8,4 +8,5 @@ export const fuseSpec = {id:'fuse', title:'拆弹搭档', min:4, max:10, practic
 export const syncSpec = {id:'sync', title:'默契大考验', min:3, max:12, practiceSize:6}
 export const diceSpec = {id:'dice', title:'吹牛骰子', min:2, max:8, practiceSize:4}
 export const sketchSpec = {id:'sketch', title:'你画我猜', min:2, max:12, practiceSize:2}
-export const gameSpecs = [spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec, diceSpec, sketchSpec]
+export const tianjiSpec = {id:'tianji', title:'田忌赛马', min:2, max:8, practiceSize:2}
+export const gameSpecs = [spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec, diceSpec, sketchSpec, tianjiSpec]

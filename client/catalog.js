@@ -1,4 +1,4 @@
-import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec, diceSpec, sketchSpec} from '../server/game-specs.js'
+import {spySpec, unoSpec, ddzSpec, pokerSpec, fuseSpec, syncSpec, diceSpec, sketchSpec, tianjiSpec} from '../server/game-specs.js'
 import {spy} from './spy.js'
 import {poker} from './poker.js'
 import {uno} from './uno.js'
@@ -6,6 +6,7 @@ import {fuse} from './fuse.js'
 import {ddz} from './ddz.js'
 import {dice,diceRules} from './dice.js'
 import {sketch,sketchRules,sketchSoloRules} from './sketch.js'
+import {tianji} from './tianji.js'
 import {sync} from './sync.js'
 
 function fuseRules(solo){
@@ -75,6 +76,16 @@ export const games=[
   typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH && {
     ...sketchSpec,render:sketch,time:'3–12',tag:'脑洞画室',color:'#0e888c',tagColor:'#99f4e2',
     rules:sketchRules,soloRules:sketchSoloRules
+  },
+  typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI && {
+    ...tianjiSpec,render:tianji,time:'1',tag:'六张排阵',color:'#e9582f',tagColor:'#ffda83',
+    rules:[
+      '一副牌去掉大小王，每人 6 张。45 秒内点两张牌或拖动换位。锁定后不可更改，超时按最后的排法锁定。',
+      '前道放 1 张，比高牌。A 最大，2 最小。三道都不比花色。',
+      '中道放 2 张，比十点半。A 算 1 点，J、Q、K 各算半点，其他按牌面。超过 10 点半就爆，没爆的点数越大越好。',
+      '后道放 3 张，比炸金花。豹子 ＞ 同花顺 ＞ 同花 ＞ 顺子 ＞ 对子 ＞ 散牌。顺子 QKA 最大，A23 最小。235 没有特例。',
+      '每道最高得 1 分，并列最高各得 1 分。全桌一样大或全爆，这道都不得分。三道总分最高者各记 1 胜，全桌同分算平局。'
+    ]
   }
 ].filter(Boolean).map(game=>({...game,range:game.min===game.max?String(game.min):game.min+'–'+game.max}))
 export const gameById=games.reduce((map,g)=>{map[g.id]=g;return map},Object.create(null))

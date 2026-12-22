@@ -11,7 +11,7 @@ if(process.argv.includes('--cloud'))throw Error('管理页面测试仅使用临�
 const db=openAccounts(':memory:')
 const now=Date.now()
 const meter={modelPlays:342,finishPlays:2,rulePlays:39,douzero:true,startedAt:now-25*3600_000}
-const runtime={now,online:14,rooms:6,active:6,games:{spy:1,uno:1,poker:1,ddz:2,fuse:0,sync:1,dice:0,sketch:0},loopP95Ms:4.2,
+const runtime={now,online:14,rooms:6,active:6,games:{spy:1,uno:1,poker:1,ddz:2,fuse:0,sync:1,dice:0,sketch:0,tianji:0},loopP95Ms:4.2,
   rssMiB:148.5,aiFallbacks:1,pendingResults:0,pendingRooms:0,backupAt:now-5*3600_000,backupFailedAt:null}
 let fixture={...meter,runtime},offline=false,legacy=false,permission=true,nextError
 const writes=[]
@@ -48,6 +48,7 @@ const query=q=>{
     assert.ok(db.setLabel({uid:ids[i],label:i===4||i===13?'suspect':'test',version:0}).ok)
   }
   db.record('fuse-1','fuse','friends',[{uid:ids.at(-1),change:1},{uid:ids[1],change:0}],now)
+  db.record('tianji-draw','tianji','friends',[{uid:ids.at(-1),change:0},{uid:ids[1],change:0}],now)
   for(let i=0;i<48;i++){
     const game=['ddz','spy','uno','poker'][i%4]
     const mode=i%5===0?'practice':'friends'
@@ -98,7 +99,8 @@ try{
     assert.equal(await text('rule-plays'),'37 次')
     assert.equal(await text('fallbacks'),'1 次')
     assert.equal(await text('backup-state'),'已备份')
-    assert.deepEqual(await page.locator('#tables b').allTextContents(),['1','1','2','1','0','1','0','0'])
+    assert.deepEqual(await page.locator('#tables b').allTextContents(),
+      db.report().analytics.games.map(g=>String(runtime.games[g.gameId])))
     assert.equal(await visible('failure-row'),false)
     const daily=page.locator('#daily button')
     const pick=async(id,value)=>{
@@ -114,7 +116,7 @@ try{
       assert.equal(await text('participations'),'累计 · '+analytics.participations+' 人次')
       assert.deepEqual(await daily.evaluateAll(items=>items.map(b=>b.dataset.date)),analytics.daily.map(d=>d.date))
       assert.deepEqual(await page.locator('#daily b').allTextContents(),analytics.daily.map(d=>String(d.active)))
-      assert.equal(await page.locator('#heat tr').count(),8)
+      assert.equal(await page.locator('#heat tr').count(),analytics.games.length)
       for(const g of analytics.games){
         const row=page.locator('#heat tr').filter({has:page.locator('.'+g.gameId)})
         assert.deepEqual((await row.locator('td').allTextContents()).slice(1),[g.matches,g.matches-g.practice,g.practice,g.active,g.participations].map(String))
@@ -244,6 +246,8 @@ try{
       await page.locator('#close:enabled').waitFor()
     }
     await openFirst()
+    const draw=page.locator('#records tr').filter({hasText:'田忌赛马'})
+    assert.equal(await draw.locator('td').nth(3).innerText(),'未胜')
     await shot('detail')
     await edit('test')
     await shot('edit-label')
@@ -307,7 +311,7 @@ try{
       await page.locator('#history span').getByText('共 1 局').waitFor()
       assert.match(await page.locator('#records tr').innerText(),/拆弹搭档.*胜.*\+1/)
       await page.locator('#dg').selectOption('all')
-      await page.locator('#history span').getByText('共 49 局').waitFor()
+      await page.locator('#history span').getByText('共 50 局').waitFor()
       await page.locator('#dm').selectOption('practice')
       await page.locator('#history span').waitFor()
       await page.locator('#dg').selectOption('ddz')

@@ -523,6 +523,11 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
       }
       try {
         applyAction(room, player.id, action, now)
+        // Draft arrangements are private. Only a lock changes the table.
+        if (room.gameId === 'tianji' && action.type === 'arrange') {
+          room.store?.mark(room)
+          return sendViews(room, now, player)
+        }
         // The ordered socket stream carries only validated new strokes. A
         // join, reconnect, undo or clear still sends a complete canvas.
         if (room.gameId==='sketch' && action.type==='ink') {

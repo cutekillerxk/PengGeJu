@@ -3,9 +3,9 @@ import {ink,yellow,muted,white} from './draw.js'
 
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,Math.round(n)))
 
-function hero(ui,w,y,narrow,open,practice) {
+function hero(ui,w,y,narrow,open,practice,packed) {
   const {box,ctx,art,button,text,line,dot,path,icon}=ui
-  const h=narrow?clamp(ui.height*.21,126,206):clamp(ui.height*.248,164,Math.round(w*.259))
+  const h=narrow?clamp(ui.height*.21,packed?112:126,206):clamp(ui.height*.248,164,Math.round(w*.259))
   const r=narrow?21:28
   const fill='#ffcb2c'
   const actions=narrow&&h<146?55:62
@@ -48,7 +48,7 @@ function hero(ui,w,y,narrow,open,practice) {
   const bH=narrow?actions-13:Math.min(56,Math.round(w*.058),Math.round(h*.25))
   const bY=narrow?y+picH:y+h*.635
   const bSize=narrow?Math.min(16,Math.max(13,Math.floor((bW-19)/5))):Math.round(w*.0175)
-  const showIcon=bW>=bSize*5+18
+  const showIcon=bW>=bSize*5+23
   button('创建房间',inset,bY,bW,bH,()=>open('create'),ink,{color:white,icon:showIcon&&'plus',size:bSize})
   button('加入房间',inset+bW+gap,bY,bW,bH,()=>open('join'),white,{icon:showIcon&&'enter',size:bSize})
   if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&practice)button('单人陪练',inset+2*(bW+gap),bY,bW,bH,()=>open('practice'),'#92ebc9',{icon:showIcon&&'robot',size:bSize})
@@ -61,7 +61,7 @@ function tile(ui,item,x,y,w,h,open,row=false){
   const pressed=ui.down===item.title
   const small=w<205
   const r=small?14:19
-  const pen=small?1.8:2.2
+  const pen=small?1.35:2.2
   const footer=clamp(w*.28,46,84)
   // A portrait thumbnail keeps the whole name and both facts readable on
   // a short phone. Wider rows are also used for a lone trailing game.
@@ -70,14 +70,15 @@ function tile(ui,item,x,y,w,h,open,row=false){
   const imgH=row||compact?h:h-footer
   hit(item.title,x,y,w,h,()=>open('rules',item.id))
   y+=pressed?2:hover&&!ui.reducedMotion?-2:0
-  box(x,y,w,h,r,hover?'#fff9e7':white,ink,pen,pressed?0:small?2:3.5)
+  const outline=small&&!hover&&!pressed?'#d6d0c5':ink
+  box(x,y,w,h,r,hover?'#fff9e7':white,outline,pen,pressed?0:small?1:3.5)
   ctx.save();path(x,y,w,h,r);ctx.clip()
   box(x,y,imgW,imgH,0,item.color,null)
   art(item.id,x,y,imgW,imgH,0,item.coverFocus??.48)
-  if(imgH===h)ui.line([x+imgW,y,x+imgW,y+h],ink,1.5)
-  else ui.line([x,y+imgH,x+w,y+imgH],ink,1.5)
+  if(imgH===h)ui.line([x+imgW,y,x+imgW,y+h],outline,1)
+  else ui.line([x,y+imgH,x+w,y+imgH],outline,1)
   ctx.restore()
-  box(x,y,w,h,r,null,ink,pen)
+  box(x,y,w,h,r,null,outline,pen)
   if(compact){
     const left=x+imgW+8, cy=y+h*.5
     text(item.title,left,cy-19,clamp((w-imgW-14)/5,14,17),ink,800)
@@ -164,7 +165,8 @@ export function home(ui,state,actions) {
   const {open}=actions
   const mobile=w<730
   const dense=ui.height<660
-  const heroTop=mobile?dense?56:64:clamp(ui.height*.092,68,98)
+  const packed=mobile&&games.length===9&&dense
+  const heroTop=mobile?packed?50:dense?56:64:clamp(ui.height*.092,68,98)
   const cy=heroTop/2
   logo(mobile?19:24,cy,mobile?40:51)
   text('碰个局',mobile?45:58,cy,mobile?24:31,ink,900,'left',null,1.3)
@@ -182,11 +184,11 @@ export function home(ui,state,actions) {
   text(online?ping==null?'在线':ping+' ms':'重连中',signalX+15,cy,mobile?12:14,muted,600)
   if(!mobile)ui.line([sx-32,cy-10,sx-32,cy+10],'#d0cfc8',1.5)
   const short=ui.height<440
-  const banner=hero(ui,w,short?continueStrip(ui,state,actions,heroTop,true):heroTop,mobile,open,games.some(g=>g.practiceSize))
+  const banner=hero(ui,w,short?continueStrip(ui,state,actions,heroTop,true):heroTop,mobile,open,games.some(g=>g.practiceSize),packed)
   const end=short?banner:continueStrip(ui,state,actions,banner)
-  const head=end+(mobile?dense?33:38:clamp(ui.height*.052,37,56))
+  const head=end+(mobile?packed?29:dense?33:38:clamp(ui.height*.052,37,56))
   icon('game',mobile?16:21,head,mobile?31:40,'#b49aff')
-  text('游戏大厅',mobile?39:51,head,mobile?22:28,ink,900,'left',null,.8)
+  text(mobile?'游戏玩法':'游戏大厅',mobile?39:51,head,mobile?19:28,ink,900,'left',null,.6)
   if(!mobile)text('点封面查看玩法',182,head+3,15,muted,500)
   if(!mobile&&actions.openScreen){
     const x=w-(games.length>1?269:125)
@@ -198,18 +200,34 @@ export function home(ui,state,actions) {
   }
   if(games.length>1){
     const bw=mobile?110:130
-    box(w-bw,head-17,bw,34,17,ui.hot==='随机选一个'?yellow:white,ink,1.8,2)
+    box(w-bw,head-17,bw,34,17,ui.hot==='随机选一个'?yellow:'#fff6df','#dfd2b7',1.2)
     icon('dice',w-bw+20,head,18)
     text('随机选一个',w-bw+35,head,mobile?13:15)
     hit('随机选一个',w-bw-4,head-22,bw+5,44,actions.random)
   }
-  const gap=mobile?dense?9:12:Math.round(w*.017)
+  const gap=mobile?packed?6:dense?9:12:Math.round(w*.017)
   const count=games.length
-  const first=head+(mobile?dense?29:32:clamp(ui.height*.045,32,48))
+  const first=head+(mobile?packed?26:dense?29:32:clamp(ui.height*.045,32,48))
   if(mobile&&count<4){
     const h=clamp(w*.29,94,115)
     games.forEach((game,i)=>tile(ui,game,0,first+i*(h+gap),w,h,open,true))
     return first+count*(h+gap)-gap+18
+  }
+  if(count===9){
+    // Keep the newcomer in a wide row on phones. At desktop sizes all nine
+    // covers share the same 3 × 3 grid, switching to side-by-side captions.
+    const cols=mobile?2:3, rows=mobile?5:3
+    const bottom=packed?6:12
+    const cw=(w-(cols-1)*gap)/cols
+    const h=clamp(Math.floor((ui.height-first-bottom-(rows-1)*gap)/rows),mobile?60:91,mobile?174:266)
+    const full=mobile?games[count-1]:null
+    if(full)tile(ui,full,0,first,w,h,open,true)
+    games.forEach((game,i)=>{
+      if(game===full)return
+      const row=Math.floor(i/cols)+(full?1:0)
+      tile(ui,game,i%cols*(cw+gap),first+row*(h+gap),cw,h,open,!mobile&&h<cw*.56)
+    })
+    return first+rows*(h+gap)-gap+bottom
   }
   // Reserve the resume strip before dividing the remaining height. Compact
   // phones get 2 × 4, portrait tablets three columns, desktop 4 × 2.

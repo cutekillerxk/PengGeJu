@@ -202,9 +202,9 @@ function board(ui,g,table,odds){
     box(x-width/2,labelY-11,width,22,10,'#082f30',null)
     text(odds,x,labelY,12,gold,800,'center',width-7)
   }else text(STREETS[g.phase]+'  ·  盲注 '+g.smallBlind+' / '+g.bigBlind,x,labelY,12,ice,600,'center',w)
-  if(h>=173){
+  if(h>=173&&g.phase!=='ended'){
     const active=g.players.filter(p=>!p.folded).length
-    const detail=odds?'按现在跟注后的底池计算':g.phase==='ended'?'第 '+g.handNumber+' 局':active+' 人在局   ·   本轮 '+g.currentBet
+    const detail=odds?'按跟注后的底池计算':active+' 人在局   ·   本轮 '+g.currentBet
     box(x-69,labelY+14,138,23,12,'#092e342b',null)
     text(detail,x,labelY+25,11,white,600,'center',132)
   }
@@ -227,21 +227,23 @@ function hero(ui,g,me,local,refresh,a,room,y,h,inlineRaise,logToggle){
   const waiting=!ui.reducedMotion&&dealAt(ui,me.id,1)<1
   const ended=g.phase==='ended'
   const stack='筹码 '+me.stack
-  const details=inlineRaise?'还需投入 '+(local.pokerRaise.amount-me.bet):ended?'开局 '+initial(me):(pos?pos+' · ':'')+'已投 '+me.total
+  const details=inlineRaise?'还需投入 '+(local.pokerRaise.amount-me.bet):ended?'开局 '+initial(me):
+    [pos,me.total?'已投 '+me.total:''].filter(Boolean).join(' · ')
   const left=diameter+18
   const right=logToggle?x-48:x
   faceButton(ui,me,diameter/2+6,cy-12,diameter,a,!!g.legal,true)
   text(inlineRaise?'本轮总额 '+local.pokerRaise.amount:showName,left,cy-(short?19:26),15,ink,900,'left',right-left-4)
   stackOf(ui,left+7,cy-(short?2:8),6.3,me.stack,g.bigBlind)
   text(stack,left+20,cy-(short?0:4),14,ink,800,'left',right-left-22)
-  text(details,left,cy+18,12,inlineRaise?wine:muted,inlineRaise?800:600,'left',right-left-2)
+  if(details)text(details,left,cy+18,12,inlineRaise?wine:muted,inlineRaise?800:600,'left',right-left-2)
   if(logToggle){
     text(local.pokerHistory?'收起':'记录',right+20,cy,13,sea,700,'center')
     hit(local.pokerHistory?'收起记录':'展开记录',right,cy-21,42,42,logToggle)
   }
   const score=cumulative(room,me.id)
-  if(!short)text('本桌 '+signed(score)+' 分',left,cy+35,12,score>0?sea:score<0?wine:muted,800,'left',x-left)
-  if(me.folded)badge(ui,diameter/2+6,cy+diameter/2-9,'弃牌',rose,ink)
+  // On settlement the shared score strip shows net and cumulative points.
+  if(!ended&&(!short||!details))text('本桌 '+signed(score)+' 分',left,cy+(details?35:18),12,score>0?sea:score<0?wine:muted,800,'left',x-left)
+  if(me.folded&&!muck)badge(ui,diameter/2+6,cy+diameter/2-9,'弃牌',rose,ink)
   else if(me.allIn&&g.phase!=='ended')badge(ui,diameter/2+6,cy+diameter/2-9,'全下',gold,ink)
   const showH=clamp(h*.3,short?24:28,35)
   const showY=y+h-showH-1
@@ -343,7 +345,7 @@ function decision(ui,g,me,act,local,refresh,y,compact,inlineRaise){
     const center=(w+confirmW-cancelW)/2
     const width=w-confirmW-cancelW-13
     ui.text(callAll?'跟注全部':'押上全部',center,y+13,12,muted,600,'center',width)
-    ui.text(me.stack+' 分',center,y+33,16,wine,800,'center',width)
+    ui.text(me.stack+' 筹码',center,y+33,16,wine,800,'center',width)
     key(ui,'取消',w-2-cancelW,y,cancelW,47,()=>{local.pokerRaise=null;refresh()},white)
     return y+52
   }
@@ -408,10 +410,9 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const raising=!!local.pokerRaise&&g.legal.minRaise!=null&&g.legal.minRaise<g.legal.maxRaise
   const odds=price(g,me)
   const firstWinner=g.players.find(p=>p.id===g.winners[0]?.id)
-  const result=g.winners.length>1?g.winners.length+' 人分池':firstWinner?.name+' 赢得 '+g.pot+' 分'
-  const headline=ended?(me?'本手 '+net(me)+'   ·   剩余 '+me.stack:result):
-    odds?'轮到你 · 跟注需 '+g.legal.call:g.legal?'轮到你行动':'轮到 '+acting?.name+' 行动'
-  const message=ended?(me?result+' · ':'')+g.winners.map(v=>v.handName).join(' · '):g.log[g.log.length-1]
+  const result=g.winners.length>1?g.winners.length+' 人分池':firstWinner?firstWinner.name+' 获胜':'本手结束'
+  const headline=ended?result:g.legal?'轮到你行动':'轮到 '+acting?.name+' 行动'
+  const message=ended?[...new Set(g.winners.map(v=>v.handName))].join(' · '):g.log[g.log.length-1]
   const maxHeight=ui.height??680
   const clock=!!(ui.clock?.active&&ui.actionClock&&g.legal)
   const clockH=maxHeight<550?32:40
@@ -425,13 +426,14 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const moveLog=clock&&raising&&maxHeight<29+tableMin+11+60+clockSpace+reserved-21
   let y
   if(moveLog)y=0
-  else if(clock&&maxHeight<52+tableMin+11+91+clockSpace+reserved){
-    // Keep the log toggle but give its headline row to the active clock.
+  else if(clock){
+    // A single line for the previous action. The action clock already
+    // prompts the player and shows the cost of the call.
     const label=local.pokerHistory?'收起记录':'展开记录'
-    ui.text(message,3,13,13,ink,700,'left',w-78)
-    ui.text(label,w-3,13,12,sea,700,'right')
-    ui.hit(label,w-72,0,72,27,toggle)
-    y=29
+    y=maxHeight<550?29:39
+    ui.text(message,3,y/2,13,ink,700,'left',w-78)
+    ui.text(label,w-3,y/2,12,sea,700,'right')
+    ui.hit(label,w-72,0,72,y-2,toggle)
   }else y=status(ui,g,me,headline,message,{open:local.pokerHistory,toggle})
   // A nine-seat table on a small phone has little spare height. Fold the
   // raise details into the local profile instead of hiding the confirm row.
@@ -462,10 +464,8 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
     y+=clockSpace
   }
   if(g.legal)y=decision(ui,g,me,act,local,refresh,y+2,compact,inlineRaise)
-  else if(!ended&&me){
-    const label=me.folded?'已弃牌，等待本局结束':me.allIn?'已全下，等待摊牌':
-      g.currentBet>me.bet?'当前跟注需 '+Math.min(me.stack,g.currentBet-me.bet)+' 筹码':'等待 '+(acting?.name||'其他玩家')+' 行动'
-    ui.text(label,w/2,y+24,13,muted,600,'center',w-12)
+  else if(!ended&&me&&!me.folded&&!me.allIn&&g.currentBet>me.bet){
+    ui.text('当前跟注需 '+Math.min(me.stack,g.currentBet-me.bet)+' 筹码',w/2,y+24,13,muted,600,'center',w-12)
     y+=45
   }
   for(const paint of ui.pokerFlights)paint()

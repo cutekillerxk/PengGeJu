@@ -124,7 +124,10 @@ async function checkHelp(width, height) {
     await tap('游戏规则')
     await tap('牌型大小')
     await button('知道了').waitFor()
-    await until(async () => room.game.turnId === me && (await labels()).some(s=>s==='轮到你行动'||s.startsWith('轮到你 · 跟注需')), '阅读期间未轮到自己')
+    // Check the visible clock in the help sheet, not the old duplicate
+    // headline on the obscured table underneath it.
+    await until(async () => room.game.turnId === me && room.game.legal && (await seconds()) > 0,
+      '阅读期间未同步本人的行动权与读秒')
     const deadline = room.game.deadline
     const before = await seconds()
     assert.ok((await labels()).some(text => /^轮到你 \d+ 秒$/.test(text)))
@@ -143,6 +146,7 @@ async function checkHelp(width, height) {
     const table = await labels()
     const after = Number(table[table.lastIndexOf('秒')-1])
     assert.ok(after > 0 && after < before)
+    assert.ok(!table.includes('轮到你行动'), '避免在倒计时上方重复提示行动权')
     await shot('return')
     await leave()
     assert.deepEqual(errors, [])

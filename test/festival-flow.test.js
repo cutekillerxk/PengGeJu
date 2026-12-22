@@ -21,17 +21,18 @@ function setup(n, ids=gameSpecs.map(game=>game.id)){
 }
 
 test('推荐和随机模式遵循真实座位，六人避开三人桌、单数避开双人分组，满员优先全员同玩',()=>{
-  for(const [n,valid] of [[2,['uno','poker','dice','sketch']],[5,['uno','poker','spy','sync','dice','sketch']],
-    [6,['uno','poker','spy','sync','fuse','dice','sketch']],[12,['spy','sync','sketch']]]){
+  for(const [n,valid] of [[2,['uno','poker','dice','sketch','tianji']],[5,['uno','poker','spy','sync','dice','sketch','tianji']],
+    [6,['uno','poker','spy','sync','fuse','dice','sketch','tianji']],[12,['spy','sync','sketch']]]){
     const {view,command}=setup(n)
+    const distinct=Math.min(7,valid.length)
     assert.equal(view().phase,'free')
-    assert.equal(new Set(view().suggested).size,valid.length)
+    assert.equal(new Set(view().suggested).size,distinct)
     assert.ok(view().suggested.every(id=>valid.includes(id)))
     command('begin',{mode:'random',length:7})
     const {plan}=view()
     assert.equal(plan.length,7)
     assert.ok(plan.every((id,i)=>valid.includes(id)&&plan[i-1]!==id))
-    assert.equal(new Set(plan.slice(0,valid.length)).size,valid.length)
+    assert.equal(new Set(plan.slice(0,distinct)).size,distinct)
     command('shuffle')
     assert.notEqual(view().plan[0],plan[0])
   }

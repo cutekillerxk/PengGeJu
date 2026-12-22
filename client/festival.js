@@ -42,16 +42,7 @@ export function festivalStrip(ui,s,a,y){
   const {width:w,box,text,hit,icon}=ui
   const {room,session}=s,f=room.festival
   if(s.offline||!f)return y
-  if(!active(f)){
-    if(room.hostId!==session.id)return y
-    box(2,y,w-6,42,13,lilac,null)
-    trophy(ui,27,y+21,31)
-    text('聚会模式',50,y+21,15,ink,800)
-    text('多轮比赛 · 积分颁奖',w-36,y+21,12,purple,700,'right',w-154)
-    icon('arrow',w-18,y+21,16,purple)
-    hit('聚会模式',2,y,w-6,42,()=>a.open('festival'))
-    return y+53
-  }
+  if(!active(f))return y
   const row=nameFor(f,session.id)
   const done=f.phase==='awards'
   const between=f.phase==='between'
@@ -217,6 +208,7 @@ function scoreRules(ui,w){
     ENABLE_UNO&&['uno','独自获胜','质疑成功或抓住漏报'],
     typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&['fuse','救援次数最多','成功救援队友'],
     typeof ENABLE_DICE!=='undefined'&&ENABLE_DICE&&['dice','独自获胜','开盅识破吹牛'],
+    typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&['tianji','独自获胜','三道全胜'],
     typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&['sketch','独自获胜','画的题全员猜中'],
     typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&['sync','猜中最多','预测全部命中'],
   ]

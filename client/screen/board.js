@@ -13,6 +13,7 @@ const phases={choose:'选词',draw:'画猜中',show:'开盅',preflop:'翻牌前'
   reveal:'看词',speak:'发言',vote:'投票',answer:'选答案',predict:'猜多数',result:'本题揭晓',
   route:'放回警报',rescue:'搭档救援',drawn:'摸牌',color:'选色',penalty:'罚摸',uno:'报 UNO',ended:'本局结束'}
 const suitIcons={h:'♥',s:'♠',d:'♦',c:'♣'}
+const lanes=['前道 · 高牌','中道 · 十点半','后道 · 炸金花']
 const ranks={11:'J',12:'Q',13:'K',14:'A',15:'2',16:'小王',17:'大王',T:'10'}
 function pip(card){
   const rank=card.rank??card[0], suit=card.suit??suitIcons[card[1]]??''
@@ -35,6 +36,11 @@ function cards(list,slots){
 }
 function badge(game,id,p){
   const end=game.phase==='ended'
+  if(id==='tianji'){
+    if(!game.revealed)return p.done?'已锁定':'排牌中'
+    const status=end&&game.winnerIds.includes(p.id)?'获胜':p.auto?'超时排牌':''
+    return p.points+' 分'+(status?' · '+status:'')
+  }
   if(id==='poker'){
     const extra=p.folded?'弃牌':p.allIn?'全下':p.lastAction||''
     return extra?p.stack+' · '+extra:p.stack+' 筹码'
@@ -74,19 +80,62 @@ function paintSheet(canvas,ink){
   drawInk(ctx,ink,0,0,canvas.width,canvas.height)
 }
 
+function race(g){
+  const name=(p,max)=>{
+    const chars=[...p.name]
+    const tag=el('name',chars.length>max?chars.slice(0,max-2).join('')+'…'+chars.at(-1):p.name)
+    tag.title=p.name
+    return tag
+  }
+  if(g.voided)return el('middle',el('prompt','本局已中止'))
+  if(!g.revealed){
+    return el('middle',el('race-start',...lanes.map((name,i)=>
+      el('race-slot',cards([],i+1),el('hint',name)))),
+      el('hint','每人 6 张牌　·　全员锁定后依次亮牌'))
+  }
+  if(g.phase==='ended'){
+    const row=(...cols)=>el('race-line',...cols)
+    const hand=lane=>el('race-result'+(lane.won?' best':''),...lane.cards.map(c=>{
+      const [rank,suit]=pip(c)
+      return el('race-pip'+(suit==='♥'||suit==='♦'?' red':''),rank+suit)
+    }))
+    return el('middle race-grid'+(g.players.length>5?' compact':''),
+      row(...['玩家','高牌','十点半','炸金花','总分'].map(name=>el('race-heading',name))),
+      ...g.players.map(p=>row(name(p,6),...p.lanes.map(hand),el('race-total',p.points))))
+  }
+  // Columns mirror the left and right rails. Only the latest public lane
+  // turns over. Keep the earlier wins in the running totals on each rail.
+  const grid=el('middle race-open'+(g.players.length>4?' compact':''),...g.players.map(p=>{
+    const lane=p.lanes[g.revealed-1]
+    return el('race-pair'+(lane.won?' best':''),name(p,3),cards(lane.cards),
+      el('race-label',lane.label,lane.won?el('race-plus','+1'):null))
+  }))
+  grid.style.setProperty('--rows',Math.ceil(g.players.length/2))
+  return grid
+}
+
+function raceProgress(g){
+  if(!g.revealed)return '已锁定　'+g.players.filter(p=>p.done).length+' / '+g.players.length
+  const current=g.players.map(p=>p.lanes[g.revealed-1])
+  const n=current.filter(l=>l.won).length
+  if(!n)return current.every(l=>l.label==='爆牌')?'全桌爆牌 · 不计分':'全桌平手 · 不计分'
+  return '本道 '+n+' 人得分　·　'+(g.revealed===3?'即将结算':'下一道即将揭晓')
+}
+
 function center(room){
   const game=room.game
   const id=room.gameId
   const who=pid=>game.players.find(p=>p.id===pid)?.name||''
   if(!game){
     const next=room.next
-    if(next?.open)return el('middle',el('prompt','下一局玩什么？'),el('options',
+    if(next?.open)return el('middle',el('prompt','下一局玩什么？'),el('options'+(next.choices.length>6?' many':''),
       ...next.choices.map(c=>el('choice',titles[c.id],el('votes',c.votes+' 票')))),el('hint',next.voted+' / '+next.online+' 人已投票'))
     const players=room.players.filter(p=>p.seated!==false)
     const plannedRound=planned(room.festival)&&room.festival.phase==='ready'
     return el('middle',portrait(),el('prompt',plannedRound?'第 '+room.festival.round+' 轮准备中':'等朋友到齐'),el('hint',players.length+' 人入座 · 请在手机上准备'))
   }
   const g=game, dir=g.direction===-1?'逆时针':'顺时针'
+  if(id==='tianji')return race(g)
   if(id==='sketch'){
     if(g.phase==='choose')return el('middle',portrait(game.players.find(p=>p.id===g.turnId),'focus'),
       el('prompt','画手正在选词'),el('hint','准备好，看看谁先猜中'))
@@ -163,17 +212,21 @@ function table(room){
   const player=ps.find(p=>p.id===turn)
   const left=el('side left'),right=el('side right')
   ps.forEach((p,i)=>(i<Math.ceil(ps.length/2)?left:right).append(seat(room,p,turn)))
-  const phase=!g?'候场':id==='dice'&&g.phase==='bid'?'叫点':phases[g.phase]||'进行中'
+  const phase=!g?'候场':id==='tianji'&&!ended?lanes[g.revealed-1]||'排牌中':
+    id==='dice'&&g.phase==='bid'?'叫点':phases[g.phase]||'进行中'
   const sub=id==='dice'&&g?'第 '+g.round+' / '+g.total+' 轮':(id==='sync'||id==='sketch')&&g?'第 '+g.round+' / '+g.total+' 题':g?'第 '+(room.partyCount+(ended?0:1)||1)+' 局':'已玩 '+room.partyCount+' 局'
   const top=el('heading',el('subject',titles[id]),el('phase',phase),el('sub',sub))
   const bottom=el('focus')
   if(ended){
     const names=ps.filter(p=>g.winnerIds?.includes(p.id)).map(p=>p.name)
-    const outcome=id==='spy'&&g.winner?(g.winner==='spy'?'卧底获胜':'平民获胜'):names.length?'获胜　'+names.join('、'):id==='sync'&&g.agreement!=null?'默契度 '+g.agreement+'%':'本局结束'
+    const outcome=id==='spy'&&g.winner?(g.winner==='spy'?'卧底获胜':'平民获胜'):
+      id==='tianji'&&!g.voided&&!names.length?'全桌同分 · 平局':
+      id==='tianji'&&names.length>2?names.length+' 人并列获胜':
+      names.length?'获胜　'+names.join('、'):id==='sync'&&g.agreement!=null?'默契度 '+g.agreement+'%':'本局结束'
     bottom.append(el('focus-text',outcome))
   }else if(!g)bottom.append(el('focus-text',room.next?.open?'手机投票中':'等待房主开局'))
   else{
-    const text=player?(id==='spy'?'请发言':g.phase==='rescue'?'等待救援':'轮到')+'　'+player.name:
+    const text=id==='tianji'?raceProgress(g):player?(id==='spy'?'请发言':g.phase==='rescue'?'等待救援':'轮到')+'　'+player.name:
       id==='sync'&&g.phase!=='result'?'已提交　'+ps.filter(p=>p.done).length+' / '+ps.length:phase
     bottom.append(el('focus-text',text))
     if(g.deadline)bottom.append(clock())
@@ -218,7 +271,7 @@ export function start(){
     const seconds=Math.ceil(ms/1000)
     const shown=seconds+'s'
     if(clock.firstChild.textContent!==shown)clock.firstChild.textContent=shown
-    clock.classList.toggle('hurry',ms<=5000)
+    clock.classList.toggle('hurry',ms<=5000&&!(room.gameId==='tianji'&&g.phase==='show'))
     clock.style.setProperty('--sweep',Math.min(1,ms/(g.clockMs||30000))*360+'deg')
   }
   function render(){
@@ -227,7 +280,7 @@ export function start(){
       view==='recap'?recap(room,index):table(room.next?.open?{...room,game:null}:room)
     // Existing community cards stay on the felt when only a bet changes.
     // Animate newly turned cards once and never replay a whole board on a heartbeat.
-    if(view==='table'&&room.gameId==='poker'&&board.dataset.round===String(room.serial)){
+    if(view==='table'&&(room.gameId==='poker'||room.gameId==='tianji')&&board.dataset.round===String(room.serial)){
       const prev=board.querySelectorAll('.card')
       next.querySelectorAll('.card').forEach((card,i)=>{
         if(prev[i]?.textContent===card.textContent)card.classList.add('settled')

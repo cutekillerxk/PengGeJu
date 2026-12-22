@@ -29,6 +29,7 @@ function regularTurn({gameId,game},includeBids=false){
 export function canSpectateReact(room){
   if(!room.game||room.game.voided)return false
   if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&room.gameId==='dice'&&room.game.phase==='show')return true
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&room.gameId==='tianji')return room.game.phase==='show'
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&room.gameId==='sketch')return room.game.phase==='result'
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&room.gameId==='sync')return room.game.phase==='result'
   return regularTurn(room)

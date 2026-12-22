@@ -23,6 +23,12 @@
 !/docs/
 /docs/*
 !/docs/preview.png
+!/docs/quality-0.27.1.md
+!/docs/quality-320.png
+!/docs/quality-urgent.png
+!/docs/tianji-arrange.png
+!/docs/tianji-reveal.png
+!/docs/tianji-end.png
 !/docs/dice-table.png
 !/docs/dice-reveal.png
 !/docs/live-spotlight.png

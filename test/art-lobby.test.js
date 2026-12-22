@@ -51,7 +51,7 @@ function lobby(W,H,n=games.length,returning=false){
     assert.ok(images.includes(g.id))
     assert.ok(names.includes(g.title))
     const t=ui.targets.find(t=>t.label===g.title)
-    assert.ok(t.w>125&&t.h>=70)
+    assert.ok(t.w>125&&t.h>=(n>8?60:70))
     t.fn()
     assert.deepEqual(calls.pop(),['rules',g.id])
     return t
@@ -59,11 +59,11 @@ function lobby(W,H,n=games.length,returning=false){
   return {ui,state,content,tiles}
 }
 
-test('大厅横竖屏都能找到八款游戏，常用手机和电脑无需滚动',()=>{
+test('大厅横竖屏都能找到九款游戏，常用手机和电脑无需滚动',()=>{
   for(const [w,h] of [[320,568],[375,667],[390,726],[390,844],[430,932],[768,1024],[1280,720],[1440,900]]){
     const {ui,state,content,tiles}=lobby(w,h)
     assert.ok(content<=h,w+'×'+h+' / '+content)
-    assert.equal(tiles.length,8)
+    assert.equal(tiles.length,9)
     state.tour={steps:[{target:'tiles',icon:'game'}],index:0}
     const focus=positionTour(ui,state,w,h,0,0,0)
     assert.ok(focus.y<=tiles[0].y&&focus.y+focus.h>=tiles[0].y+tiles[0].h)
@@ -83,7 +83,7 @@ test('横屏、独立游戏包与断线续局保持可点击区域独立',()=>{
 })
 
 test('新增封面可在不支持 SVG 的微信画布加载，沿用统一构图尺寸',()=>{
-  for(const id of ['dice','sketch']){
+  for(const id of ['dice','sketch','tianji']){
     const bytes=readFileSync(new URL('../client/assets/'+id+'.png',import.meta.url))
     const image=PNG.sync.read(bytes)
     assert.deepEqual([image.width,image.height],[762,506])

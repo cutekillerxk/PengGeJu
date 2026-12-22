@@ -11,6 +11,13 @@ const faces = [
   ['lucky','好运来！','#ffa8c5'],['mercy','手下留情','#f6ca89'],['brave','放马过来','#ff9978'],
   ['smirk','坏笑','#f7bc86'],['shock','震惊','#d8c1ff'],['blank','无语','#a7ddff'],['cry','大哭','#9be3ec']
 ]
+// Keep the regular replies on the first sheet. Each preset occurs once.
+const common=['nice','clap','laugh','cheer','think','shock','brave','wow']
+function expressions(gameId,more){
+  const table=(typeof ENABLE_POKER==='undefined'||ENABLE_POKER)&&gameId==='poker'
+  const first=table?[...common.slice(0,-1),'monster']:common
+  return more?faces.filter(([kind])=>!first.includes(kind)):first.map(key=>faces.find(([kind])=>kind===key))
+}
 const signed = n => n>0?'+'+n:String(n)
 
 // All expressions use the same vector strokes on phones and in WeChat.
@@ -202,13 +209,26 @@ export function header(ui,s,a,h){
   // strip. Keep its previous one-tap, table-wide cheer.
   const practiceEnd=g?.phase==='ended'&&!room.settling&&!s.offline&&
     room.players.some(p=>p.bot)&&room.players.every(p=>p.bot||p.id===session.id)
-  const prompt=!reply&&(g?.phase!=='ended'||practiceEnd)&&(ui.allowReact||audience)&&!s.quiet&&w>=234+chars*15&&
+  const suggested=!reply&&(g?.phase!=='ended'||practiceEnd)&&(ui.allowReact||audience)&&!s.quiet&&w>=234+chars*15&&
     (echoPrompt(s,now)||quickReaction(room,session.id,audience?null:recent))
-  const edge=w-(reply?202:prompt?192:129)
+  // Leave the player's own decision uncluttered. An actual invitation,
+  // last-play acknowledgement or +1 can still take this space.
+  const prompt=suggested?.kind==='cheer'&&!suggested.echo&&ui.clock?.active?null:suggested
+  const freeHost=!g&&!s.offline&&room.hostId===session.id&&room.festival?.phase==='free'&&!reply
+  const hasScores=!!g||!!room.partyCount||room.players.some(p=>p.played)
+  const edge=w-(reply?202:prompt?192:hasScores?129:86)
   const showHand=g&&w>=(prompt?355:333)&&edge>=98+chars*16
   const titleWidth=edge-40-(showHand?55:0)
   const reminder=s.reminder
-  if(reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
+  if(freeHost){
+    const width=95,x=edge-width
+    if(x>=114)text(title,40,y,16,ink,900,'left',x-44)
+    const start=x>=114?x:40
+    box(start,y-16,width,32,14,ui.down==='聚会模式'?yellow:'#ede7ff',null)
+    icon('spark',start+15,y,15,'#8366de')
+    text('聚会模式',start+28,y,14,'#514080',800)
+    hit('聚会模式',start,1,width,h-2,()=>a.open('festival'))
+  }else if(reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
     box(36,y-16,edge-36,32,15,reminder.sent?'#c1f3dc':'#ffe17b',null)
     ui.avatar(reminder.avatar,52,y,24)
     text(reminder.sent?'已提醒 '+reminder.name:reminder.name+' 提醒你',70,y,13,ink,800,'left',edge-78)
@@ -219,15 +239,18 @@ export function header(ui,s,a,h){
   if(reply)replyButton(ui,s,a,h,reply)
   else if(prompt)quickButton(ui,s,a,h,prompt)
   if(ui.allowReact||audience){
-    face(ui,'clap',w-103,y,12)
-    hit('快捷互动',w-124,0,42,h,()=>audience?a.open('react'):a.react())
+    const center=w-(hasScores?103:60)
+    face(ui,'clap',center,y,12)
+    hit('快捷互动',center-21,0,42,h,()=>audience?a.open('react'):a.react())
   }
-  const cx=w-60
-  box(cx-6,y-9,12,12,5,yellow,ink,1.7)
-  for(const d of [-1,1])line([cx+d*6,y-7,cx+d*10,y-7,cx+d*9,y-2,cx+d*5,y],ink,1.6)
-  line([cx,y+4,cx,y+8],ink,2)
-  line([cx-6,y+9,cx+6,y+9],ink,2.4)
-  hit('本房战绩',cx-21,0,42,h,()=>a.open('scores'))
+  if(hasScores){
+    const cx=w-60
+    box(cx-6,y-9,12,12,5,yellow,ink,1.7)
+    for(const d of [-1,1])line([cx+d*6,y-7,cx+d*10,y-7,cx+d*9,y-2,cx+d*5,y],ink,1.6)
+    line([cx,y+4,cx,y+8],ink,2)
+    line([cx-6,y+9,cx+6,y+9],ink,2.4)
+    hit('本房战绩',cx-21,0,42,h,()=>a.open('scores'))
+  }
   icon('help',w-17,y,24)
   hit('游戏规则',w-38,0,38,h,()=>a.open('rules',room.gameId))
 }
@@ -295,7 +318,9 @@ export function socialPanel(ui,s,a,w){
       ?m.recent:null
     const nudge=room.players.find(p=>p.id===m.nudgeId&&(!m.arg||p.id===m.arg))
     const strip=play?63:0, extra=nudge?50:0
-    return {title:named,height:(directed?469:all?409:347)+strip+extra,draw(){
+    const list=expressions(room.gameId,m.more)
+    const bar=directed?210:all?123:58
+    return {title:named,height:bar+182+strip+extra,draw(){
       if(play)recentRow(ui,s,a,w,play)
       if(nudge){
         const y=63+strip,enabled=reminderTarget(s,Date.now())?.id===nudge.id
@@ -314,34 +339,37 @@ export function socialPanel(ui,s,a,w){
       }
       const body=()=>{
         if(directed){
-          text('互动道具',17,70,14,ink,800)
-          text('可回应碰杯、击掌或反击',w-17,70,11,muted,500,'right')
+          text('送道具',17,70,14,ink,800)
+          text('对方可回应或反击',w-17,70,12,muted,500,'right')
           const gw=cw
           for(const [i,[kind,label,color]] of gifts.entries()){
             const x=16+(gw+8)*(i%4),y=85+Math.floor(i/4)*61
-            box(x,y,gw,55,13,ui.down===label?yellow:color,null)
+            box(x,y,gw,55,13,ui.down===label?yellow:color+'99',null)
             drawGift(ui.ctx,kind,x+gw/2,y+18,32)
             text(label,x+gw/2,y+43,13,ink,800,'center')
             choose(label,kind,x,y,gw,55)
           }
-          text('快捷表情',17,221,14,ink,800)
-          line([88,221,w-18,221],'#e3ded5',1)
         }else if(all){
           const label='全桌干杯'
-          box(16,64,w-32,52,14,ui.down===label?yellow:'#ffde8b',ink,1.7,2)
+          box(16,64,w-32,52,14,ui.down===label?yellow:'#ffebbd',null)
           drawGift(ui.ctx,'toast',46,90,43)
           text(label,77,90,16,ink,900)
-          text('邀大家加入',w-29,90,12,ink,700,'right')
+          text('邀请全桌',w-29,90,12,'#805214',700,'right')
           choose(label,'roundToast',16,64,w-32,52)
         }
-        for(const [i,[kind,label,color]] of faces.entries()){
-          const left=16+(cw+8)*(i%cols),top=(directed?236:all?129:66)+Math.floor(i/cols)*(directed?55:67)
-          const h=directed?49:60
-          box(left,top,cw,h,13,ui.down===label?color:color+'48',null)
-          face(ui,kind,left+cw/2,top+(directed?16:20),directed?11.5:14)
-          const font=Math.min(directed?12:13,Math.floor((cw-4)/[...label].length))
-          text(label,left+cw/2,top+(directed?37:46),font,ink,800,'center',cw-4)
-          choose(label,kind,left,top,cw,h)
+        const flip=m.more?'常用表情':'更多表情'
+        text(m.more?'更多表情':'常用表情',17,bar+20,14,ink,800)
+        box(w-104,bar+4,88,32,13,ui.down===flip?yellow:'#eeeafe',null)
+        text(flip,w-65,bar+20,13,'#564288',800,'center')
+        ui.icon('arrow',w-30,bar+20,13,'#564288')
+        hit(flip,w-108,bar,96,40,()=>{m.more=!m.more;a.refresh()})
+        for(const [i,[kind,label,color]] of list.entries()){
+          const left=16+(cw+8)*(i%cols),top=bar+45+Math.floor(i/cols)*62
+          if(ui.down===label||ui.hot===label)box(left,top,cw,57,13,color+'85',null)
+          face(ui,kind,left+cw/2,top+17,14)
+          const font=Math.min(13,Math.floor((cw-2)/[...label].length))
+          text(label,left+cw/2,top+45,font,ink,800,'center',cw-2)
+          choose(label,kind,left,top,cw,57)
         }
       }
       if(strip||extra)ui.within(0,strip+extra,body)

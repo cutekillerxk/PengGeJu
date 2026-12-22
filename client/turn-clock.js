@@ -4,6 +4,10 @@ import {ink,white} from './draw.js'
 // The deadline determines eligibility. The duration is only a scale for the
 // bar, including actual extra seconds and any cap imposed by a timed round.
 function task(id,g){
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&id==='tianji'){
+    if(g.phase==='show')return [4,'查看本道结果',g.revealed===3?'后结算':'后揭下一道','']
+    return [45,'排好六张牌','后自动锁定','已按当前排法锁定']
+  }
   if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&id==='dice'){
     if(g.phase==='show')return [8,'查看开盅结果','后进入下轮','']
     return [20,g.bid?'加叫或开盅':'轮到你起叫',g.bid?'后自动开盅':'后自动起叫',g.bid?'已自动开盅':'已自动起叫']

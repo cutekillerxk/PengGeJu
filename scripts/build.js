@@ -53,7 +53,7 @@ for (const target of friends ? ['web'] : ['web','wechat']) {
   }
   if(cover)await writeCover(coverPath,cover)
   else await rm(coverPath.replace(/\.png$/,friends?'.webp':'.png'),{force:true})
-  for (const id of ['fuse','ddz','sync','dice','sketch']) {
+  for (const id of ['fuse','ddz','sync','dice','sketch','tianji']) {
     const file=join(dir,'assets',id+'.png')
     if(ids.includes(id))await writeCover(file,await readFile('client/assets/'+id+'.png'))
     else await rm(file.replace(/\.png$/,friends?'.webp':'.png'),{force:true})

@@ -279,7 +279,10 @@ function kitty(ui, g, y, d) {
   }
   const x = wide ? mid+dw*1.5+12+bw/2 : mid
   const cy = wide ? y+dh/2 : y+dh+15
-  const label = g.phase==='bid' ? (g.highBid ? '最高 '+g.highBid+' 分' : '等待叫分') : stake(g)
+  // The timer and centre already announce the bidding phase. The reserve
+  // cards only need a label once someone has set a price.
+  if(g.phase==='bid'&&!g.highBid)return
+  const label = g.phase==='bid' ? '最高 '+g.highBid+' 分' : stake(g)
   const burst=ui.feedback?.boom && !ui.reducedMotion && ui.tween<1
   const pop=burst?Math.sin(ui.tween*Math.PI):0
   box(x-bw/2-pop*2,cy-12-pop*2,bw+pop*4,24+pop*4,12,burst?'#b62e24':ink,burst?gold:null,1.6)
@@ -374,7 +377,7 @@ function self(ui, p, d, g, a, room, seconds, local, refresh) {
   }
   text(p.name,nameX+(badge?36:0),y-11,badge&&maxName<94 ? 12 : 14,paper,800,'left',maxName-(badge?36:0))
   const score = signed(person(room,p.id)?.score || 0)
-  const caption = '本房 '+score+(maxName>66+score.length*10?' 分':'')
+  const caption = '本桌 '+score+(maxName>66+score.length*10?' 分':'')
   numeric(ui,caption,nameX,y+10,16,gold,'left',maxName)
   if(!wide||w>730){
     const count=received(ui,g,p)
@@ -499,16 +502,23 @@ function tableau(ui,g,d,meId,selected,combo,a) {
   }
   if (!g.lead) {
     const verb = bid ? '叫分' : '先出牌'
-    const message = '轮到'+names(g.turnId)+verb
+    let message = '轮到'+names(g.turnId)+verb
     const size = cx(free*.31,16,24)
     let hint = myTurn ? '点选或滑动选牌' : '可以提前选牌'
     if (!g.hand.length) hint = ''
     if (g.forced && g.players.every(p=>p.count===(p.id===g.landlordId?20:17))) hint = g.lastAction.label
     if (selected) hint = combo?.label || '牌型不成立'
-    if (bid) hint = g.bidderId ? names(g.bidderId)+' 已叫 '+g.highBid+' 分' :
-      g.redeals ? '无人叫分，已重新发牌' : '最高分当地主，叫 3 分直接当选'
+    if (bid) {
+      hint = g.redeals&&!g.highBid ? '无人叫分，已重新发牌' : ''
+      if (myTurn&&d.clockH) message = g.highBid ? '叫更高分或不叫' : '最高分当地主'
+    }else if(myTurn&&d.clockH){
+      // The turn prompt sits on the action strip. Keep the table for the
+      // selected combination, or a short instruction before a first play.
+      message = selected ? hint : '你先出牌'
+      if(selected)hint=''
+    }
     if (d.clockH && free<50) {
-      text(hint,mid,ty,13,paper,700,'center',lane)
+      text(hint||message,mid,ty,13,paper,700,'center',lane)
       return
     }
     if (free>210) spotlight(ui,actor,mid,ty-36,bid||g.landlordId===actor.id,a)
@@ -517,8 +527,8 @@ function tableau(ui,g,d,meId,selected,combo,a) {
       else icon('spark',mid,ty-36,28,gold)
     }
     const oy = free > 210 ? 59 : free > 120 ? 10 : 0
-    text(message,mid,ty+oy-size*.53,size,myTurn?gold:white,900,'center',lane)
-    text(hint,mid,ty+oy+size*.72,13,paper,600,'center',lane)
+    text(message,mid,ty+oy-(hint?size*.53:0),size,myTurn?gold:white,900,'center',lane)
+    if(hint)text(hint,mid,ty+oy+size*.72,13,paper,600,'center',lane)
     return
   }
   const lead = g.lead
@@ -785,7 +795,7 @@ function finalPlayer(ui,g,p,meId,room,a,x,end,y,h,nameWidth) {
   const color = p.delta>0 ? '#ffe065' : '#ffac99'
   text('本局',dx-size*delta.length*.6-5,y-offset,12,color,700,'right')
   text(delta,dx,y-offset,size,color,900,'right')
-  numeric(ui,player ? '本房 '+signed(player.score||0) : '已离房',dx,y+offset,h<52 ? 12 : 14,paper,'right',86)
+  numeric(ui,player ? '本桌 '+signed(player.score||0) : '已离房',dx,y+offset,h<52 ? 12 : 14,paper,'right',86)
 }
 
 function strip(ui,cards,x,cy,w,h) {
@@ -823,7 +833,12 @@ function inspect(ui,g,p,meId,room,a,h,show) {
   const cards = finalCards(g,p)
   box(9,7,w-18,head,14,dark,gold,1.6)
   finalPlayer(ui,g,p,meId,room,a,9,w-9,7+head/2,head,w-204)
-  const top = head+12
+  // Keep the model diagnostics available in the expanded card view,
+  // leaving the result headline for the winner, base and multiplier.
+  const info=g.players.some(v=>v.bot)&&
+    ((g.botLevel==='easy'?'':'DouZero '+(g.modelPlays||0)+' 次  ·  ')+'规则 '+(g.rulePlays||0)+' 次')
+  if(info)ui.text(info,w/2,head+20,12,mint,700,'center',w-20)
+  const top = head+(info?32:12)
   const area = y-top-6
   const gap = 5
   let rows=1, cw=0
@@ -868,8 +883,7 @@ function result(ui,g,meId,room,a,local,refresh) {
   const heading = g.spring ? winners+' · '+g.spring : winners
   const bots = g.players.some(p=>p.bot)
   const level=g.botLevel==='easy'?'休闲':g.botLevel==='hard'?'高手':'标准'
-  const models = bots ? '  ·  '+level+'  '+(g.botLevel==='easy'?'':'DouZero '+(g.modelPlays||0)+' 次  ')+'规则 '+(g.rulePlays||0)+' 次' : ''
-  const info = stake(g)+models
+  const info = stake(g)+(bots?'  ·  '+level:'')
   const font = wide ? cx(w*.032,17,23) : cx(w*.067,19,24)
   const cxTitle = wide ? w*(bots ? .22 : .28) : w/2
   const ty = head*(wide ? .58 : .4)

@@ -95,6 +95,20 @@ function syncEvents(hand, g, now) {
   }
 }
 
+function tianjiEvents(hand, g, now) {
+  if (g.phase !== 'show' && g.phase !== 'ended') return
+  const names = ['前道高牌', '中道十点半', '后道炸金花']
+  // A snapshot can resume between two reveals. Record each lane once and
+  // keep the recap independent of any private card or arrangement data.
+  for (let i = hand.tallied ?? 0; i < g.revealed && i < names.length; i++) {
+    const winners = g.players.filter(p => p.lanes[i].won)
+    const result = winners.length ? winners.map(p => p.name).join('、') + (winners.length > 1 ? ' 各得 1 分' : ' 得 1 分') :
+      i === 1 && g.players.every(p => p.lanes[i].label === '爆牌') ? '全桌爆牌，不计分' : '全桌平手，不计分'
+    add(hand, now, names[i] + ' · ' + result)
+    hand.tallied = i + 1
+  }
+}
+
 function pokerEvents(hand, g, now) {
   const e = g.lastEvent
   if (e && ['allIn', 'raise', 'fold', 'call'].includes(e.type)) {
@@ -107,6 +121,11 @@ function pokerEvents(hand, g, now) {
 }
 
 function title(gameId, g) {
+  if (gameId === 'tianji') {
+    if (!g.winnerIds.length) return '三道比完 · 全桌平局'
+    const best = Math.max(...g.players.map(p => p.points))
+    return (g.winnerIds.length > 1 ? '并列获胜' : '胜出') + ' · 赢下 ' + best + ' 道'
+  }
   if (gameId === 'dice') return g.winnerIds.length ? '开盅 '+g.total+' 轮 · 最高 '+Math.max(...g.players.map(p=>p.points))+' 分' : '开盅平局'
   if (gameId === 'sketch') return '猜中 '+g.players.reduce((n,p)=>n+p.hits,0)+' 人次 · 最高 '+Math.max(...g.players.map(p=>p.score))+' 分'
   if (gameId === 'sync') return g.winnerIds.length ? '最高猜中 ' + Math.max(...g.players.map(p=>p.hits)) + ' 题' : '本局无人猜中'
@@ -142,6 +161,7 @@ function credit(data, hand, seat, g, change) {
   row.farmerWins = gameId === 'ddz' && change > 0 && g.landlordId !== seat.id ? (row.farmerWins || 0) + 1 : 0
   row.shoveWins = gameId === 'poker' && change > 0 && player.shoved ? (row.shoveWins || 0) + 1 : 0
   if (gameId === 'sync' && player.hits > 0 && player.hits === g.total) seat.honors.add('预言家')
+  if (gameId === 'tianji' && player.points === 3) seat.honors.add('三道全胜')
   for (const honor of seat.honors) row.honors.add(honor)
   if (change <= 0) {
     row.streak = 0
@@ -188,7 +208,7 @@ function summarize(data, hand, g, results, now) {
       credit(data, hand, seat, g, change)
       if (seat.uid) feats.set(seat.uid, achievements(hand,seat,data.players.get(identity(seat)),p,change>0))
     }
-    const roundScore=gameId==='sketch'?p.score:gameId==='dice'?p.points:undefined
+    const roundScore=gameId==='sketch'?p.score:gameId==='dice'||gameId==='tianji'?p.points:undefined
     return { ...profile(seat), bot: seat.bot, change, won: change > 0,
       ...(roundScore==null?{}:{roundScore}) }
   })
@@ -282,7 +302,8 @@ export function createPartyService({ accounts, clock = Date.now } = {}) {
       const artist=hand.seats.get(g.turnId),count=g.players.filter(p=>p.solved).length
       if(count && count===g.players.filter(p=>p.id!==g.turnId&&!p.bot).length)artist.honors.add('一画就懂')
       add(hand,now,'第 '+g.round+' 题，'+artist.name+' 作画，'+count+' 人猜中')
-    }else if (hand.gameId === 'sync') syncEvents(hand, g, now)
+    }else if (hand.gameId === 'tianji') tianjiEvents(hand, g, now)
+    else if (hand.gameId === 'sync') syncEvents(hand, g, now)
     else if (hand.gameId === 'spy') spyEvents(hand, g, now)
     else if (hand.gameId === 'poker') {
       const key = [g.phase, g.turnId, g.pot, g.lastEvent?.id].join('/')

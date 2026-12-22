@@ -40,20 +40,33 @@ test('三种双向动画从各自头像出发，560ms 在牌桌会合，结束�
   }
 })
 
-test('320 宽手机的道具、快捷表情和全桌干杯按钮互不覆盖',()=>{
+test('320 宽手机表情分组，全部表情和道具可达且互不覆盖',()=>{
   for(const arg of ['a',null]){
     const {s,ui}=frame(288)
     s.modal={type:'react',arg}
-    const panel=socialPanel(ui,s,{},288)
-    panel.draw()
-    assert.ok(panel.height<500)
-    const labels=arg?['送花','敬礼','撒花','扔番茄','碰杯','击掌']:['全桌干杯']
-    for(const label of [...labels,'配合默契','坏笑','震惊','大哭','无语'])assert.ok(ui.targets.some(b=>b.label===label))
-    for(const a of ui.targets){
-      assert.ok(a.x>=0&&a.x+a.w<=288&&a.y>=55&&a.y+a.h<panel.height)
-      for(const b of ui.targets)if(a!==b)
-        assert.ok(a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h)
+    const faces=new Set()
+    for(const more of [false,true]){
+      ui.targets=[]
+      const panel=socialPanel(ui,s,{refresh:noop},288)
+      panel.draw()
+      assert.ok(panel.height<400)
+      const labels=arg?['送花','扔番茄','扔鸡蛋','碰杯','击掌','撒金币','敬礼','撒花']:['全桌干杯']
+      for(const label of labels)assert.ok(ui.targets.some(b=>b.label===label))
+      const toggle=ui.targets.find(t=>t.label===(more?'常用表情':'更多表情'))
+      assert.ok(toggle)
+      const expressions=ui.targets.filter(t=>t!==toggle&&!labels.includes(t.label))
+      assert.equal(expressions.length,8)
+      expressions.forEach(t=>faces.add(t.label))
+      for(const a of ui.targets){
+        assert.ok(a.x>=0&&a.x+a.w<=288&&a.y>=55&&a.y+a.h<panel.height)
+        for(const b of ui.targets)if(a!==b)
+          assert.ok(a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h)
+      }
+      toggle.fn()
     }
+    assert.equal(faces.size,16)
+    for(const label of ['配合默契','坏笑','震惊','大哭','无语'])assert.ok(faces.has(label))
+    assert.equal(s.modal.more,false)
   }
 })
 

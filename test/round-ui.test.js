@@ -54,7 +54,7 @@ function phone(id='spy',width=296,height=568,full=false){
   return {s,room,game,players,texts,cheers,sent,opened,draw,tap,target}
 }
 
-test('八款游戏结算给出本人净分及累计，窄屏和横屏给再来一局留出空间',()=>{
+test('九款游戏结算给出本人净分及累计，窄屏和横屏给再来一局留出空间',()=>{
   for(const spec of [...games,{id:'ddz',wide:true}]){
     const h=spec.wide?320:568
     const f=phone(spec.id,spec.wide?710:296,h)

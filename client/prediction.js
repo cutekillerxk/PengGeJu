@@ -37,7 +37,8 @@ export function predictionPanel(ui,s,a,w){
   }}
   return {title:'猜谁会赢',height:bottom+69,draw(){
     text(contest?'选项保密 · 猜中公开加 1 聚会分':'仅你可见 · 每局一次 · 不计分',w/2,72,14,ink,700,'center',w-24)
-    const help=ENABLE_POKER&&room.gameId==='poker'?'分到任一底池即算猜中':'点选胜方，结算时揭晓'
+    const help=ENABLE_POKER&&room.gameId==='poker'?'分到任一底池即算猜中':
+      typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&room.gameId==='tianji'?'亮牌前选定 · 并列获胜也算猜中':'点选胜方，结算时揭晓'
     text(help,w/2,98,13,muted,600,'center',w-20)
     for(const [i,item] of options.entries()){
       button(label(item),16+(half+10)*(i%2),119+Math.floor(i/2)*54,half,42,

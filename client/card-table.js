@@ -44,7 +44,7 @@ export function faceButton(ui,p,x,y,d,a,active=false,light=false){
   }
   ui.avatar(p.avatar,x,y,d+(ui.hot===label?2:0),undefined,p.id)
   ui.seat?.(p.id,x,y,r)
-  if(a?.react){
+  if(a?.react&&ui.allowReact!==false){
     const hit=Math.max(36,d+5)
     ui.hit(label,x-hit/2,y-hit/2,hit,hit,()=>a.react(p.id))
   }
@@ -62,7 +62,8 @@ export function status(ui,g,me,headline,event,history) {
   const seconds=clock?remaining(g.deadline):0
   const showTime=clock&&!ui.clock?.active
   const right=(timed?84:0)+(showTime?68:0)
-  const title=me||ended?headline:'观战 · '+headline
+  // The room header already labels a spectator. Give a long name the space.
+  const title=headline
   const pulse=active||g.canCatch
   if(pulse){
     const hot=ui.clock?.hot

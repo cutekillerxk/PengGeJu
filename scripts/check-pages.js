@@ -17,7 +17,7 @@ const types = {
 const games = [
   ['ddz', /^选牌 .+ #17$/], ['spy', /^查看我的词语$/], ['poker', /^亮牌$/],
   ['uno', /^盖住手牌$/], ['fuse', /^手牌 /], ['sync', /^选择 A /],
-  ['dice', /看骰|骰盅|摇骰/], ['sketch', /^输入答案$/],
+  ['dice', /看骰|骰盅|摇骰/], ['sketch', /^输入答案$/], ['tianji', /^锁定排阵$/],
 ]
 
 // Host only the built files. In particular there is no fallback for /, /lan,
@@ -233,7 +233,7 @@ try {
   await exercise(browser, 'desktop', 1440, 900)
   await exercise(browser, 'mobile', 390, 844)
   assert.deepEqual(issues, [])
-  console.log('通过桌面、手机的大屏积分、颁奖、送花与弱动效检查，以及十六次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
+  console.log('通过桌面、手机的大屏积分、颁奖、送花与弱动效检查，以及十八次单机开局和返回。无横向溢出、联网、存储或运行错误。截图位于 ' + shots)
 } finally {
   try { await browser?.close() } finally { server.close() }
 }

@@ -97,29 +97,31 @@ function title(ui,g,step,local){
   const reveal=g.phase==='result'
   box(4,4,85,26,13,ink,null)
   text('第 '+g.round+' / '+g.total+' 题',46,17,13,white,800,'center')
-  text(privacy(g.anonymous),99,17,12,muted,700)
-  for(let i=0;i<g.total;i++)ui.dot(w-64+i*14,17,4.6,i<g.round?'#ee5882':'#e5dad8')
+  if(!reveal)text(step,99,17,13,ink,800,'left',w-194)
+  text(privacy(g.anonymous),w-8,17,12,muted,700,'right')
   const size=w<340?17:19
   if(local.title?.width!==w||local.title.question!==g.question){
     ctx.font='bold '+size+'px "PingFang SC", "Microsoft YaHei", sans-serif'
     local.title={width:w,question:g.question,lines:questionLines(ctx,g.question,w-44)}
   }
   const {lines}=local.title
-  const h=60+lines.length*25
+  const h=(reveal?60:24)+lines.length*25
   if(!reveal&&ui.surface?.id&&ui.themeCloth)ui.themeCloth(4,44,w-11,h,20)
   else box(4,44,w-11,h,20,reveal?'#ffde7e':answer?'#ffc9d8':'#c8baff',ink,2.3,3)
-  icon('spark',24,68,16,white)
-  text(step,38,68,13,ink,800,'left',w-62)
-  lines.forEach((row,i)=>text(row,20,99+i*25,size,ink,900,'left',w-42,.25))
+  if(reveal){
+    icon('spark',24,68,16,white)
+    text(step,38,68,13,ink,800,'left',w-62)
+  }
+  lines.forEach((row,i)=>text(row,20,(reveal?99:68)+i*25,size,ink,900,'left',w-42,.25))
   if(reveal&&unanimous(g))streamers(ui,w,44,h,revealTime(ui,'predict'))
-  return 44+h+17
+  return 44+h+13
 }
 
 // All seat hit regions are separate from answer buttons. Choosing a person
 // in a poll never triggers a public reaction or shows a selection on others' screens.
 function seats(ui,g,id,y,a){
   const {width:w,box,text,avatar,hit}=ui
-  const publicAnswers=g.phase==='result'&&!g.anonymous
+  const publicAnswers=g.phase==='result'&&!g.anonymous&&g.result.votes>=2
   const end=g.phase==='ended'
   const list=end?[...g.players].sort((x,y)=>y.hits-x.hits):g.players
   const columns=w>415?3:2
@@ -144,27 +146,39 @@ function seats(ui,g,id,y,a){
   return y+Math.ceil(list.length/columns)*row
 }
 
+// Names with an identical prefix must still be distinguishable when voting.
+function personName(ui,value,x,y,width,size){
+  const chars=[...value]
+  if(chars.length*size<=width)return ui.text(value,x,y,size,ink,750,'left',width)
+  const half=Math.ceil(chars.length/2),font=Math.min(13,Math.floor(width/half))
+  ui.text(chars.slice(0,half).join(''),x,y-7,font,ink,750,'left',width)
+  ui.text(chars.slice(half).join(''),x,y+7,font,ink,750,'left',width)
+}
+
 function options(ui,g,local,step,refresh,y){
   const {width:w,box,text,hit,avatar,icon}=ui
   const named=g.mode==='people'
-  const cols=named?2:1,cw=(w-4)/cols,row=named?49:53
+  const cols=named?2:1,cw=(w-4)/cols
+  const row=named?Math.max(44,Math.min(51,Math.floor((ui.height-y-95)/Math.ceil(g.options.length/2)))):53
+  const gap=named?6:10
   for(const [i,value] of g.options.entries()){
     const x=4+(i%cols)*cw,top=y+row*Math.floor(i/cols)
     const selected=local.pick===i
     const label=(g.phase==='answer'?'选择 ':'预测 ')+letter(i)+' '+value
     const press=ui.down===label?2:0
-    const cy=top+(row-10)/2+press-selectionLift(ui,local,i,selected?3:0)
-    box(x,cy-(row-10)/2,cw-10,row-10,13,selected?'#ffec9e':white,selected?ink:'#c9c4bc',selected?2.5:1.6,selected?2:0)
+    const cy=top+(row-gap)/2+press-selectionLift(ui,local,i,selected?3:0)
+    box(x,cy-(row-gap)/2,cw-10,row-gap,13,selected?'#ffec9e':white,selected?ink:'#c9c4bc',selected?2.5:1.6,selected?2:0)
     if(named)avatar(g.players[i].avatar,x+21,cy,28)
     else{
       box(x+9,cy-14,29,28,9,paper[i%4],null)
       text(letter(i),x+23.5,cy,15,ink,900,'center')
     }
     const alert=selected?ink:'#bcb4bb'
-    text(value,x+(named?41:51),cy,named?14:16,ink,750,'left',cw-(named?80:105))
+    if(named)personName(ui,value,x+39,cy,cw-79,14)
+    else text(value,x+51,cy,16,ink,750,'left',cw-105)
     ui.dot(x+cw-31,cy,9,selected?ink:white,alert,1.6)
     if(selected)icon('check',x+cw-31,cy,13,white)
-    hit(label,x,top,cw-10,row-8,()=>{
+    hit(label,x,top,cw-10,row-gap+2,()=>{
       if(local.syncStep!==step)return
       local.pick=selected?null:i;refresh()
     })
@@ -191,7 +205,8 @@ function tally(ui,g,y){
     const bar=(width-4)*counts[i]/votes*t
     if(bar>0)box(x+2,top+2,bar,row-12,9,win?mint:'#e5deff',null)
     text(letter(i),x+9,cy,13,ink,900)
-    text(opt,x+28,cy,named?13:15,ink,700,'left',width-74)
+    if(named)personName(ui,opt,x+24,cy,width-66,13)
+    else text(opt,x+28,cy,15,ink,700,'left',width-74)
     text(Math.round(t*counts[i])+' 票',x+width-9,cy,13,win?teal:muted,900,'right')
   }
   return y+row*Math.ceil(g.options.length/cols)+3
@@ -221,8 +236,8 @@ export function sync(ui,g,id,act,local,refresh,a){
   const me=g.players.find(p=>p.id===id)
   const pending=g.players.filter(p=>!p.done).length
   const answer=g.phase==='answer',reveal=g.phase==='result'
-  const goal=g.mode==='people'?'选出最符合的人':'选出你自己的答案'
-  let y=title(ui,g,reveal?unanimous(g)?'全桌同心！'+g.result.votes+' 人答案一致':'本题揭晓 · '+g.result.votes+' 人作答':answer?'第一步 · '+goal:'第二步 · 猜哪一项得票最多',local)
+  const goal=g.mode==='people'?'① 选人':'① 作答'
+  let y=title(ui,g,reveal?unanimous(g)?'全桌同心！'+g.result.votes+' 人答案一致':'本题揭晓 · '+g.result.votes+' 人作答':answer?goal:'② 猜多数',local)
   const seconds=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   if(reveal){
     y=tally(ui,g,y)
@@ -254,10 +269,10 @@ export function sync(ui,g,id,act,local,refresh,a){
   }else{
     box(4,y,w-9,76,16,'#ddf6ed',null)
     text(!me?'等待大家提交':!answer&&g.mine.answer===null?'本题未作答，等待揭晓':'已锁定，选择已隐藏',w/2,y+25,18,teal,800,'center')
-    text('还剩 '+seconds+' 秒 · '+pending+' 人未提交',w/2,y+53,14,teal,600,'center')
+    text('还剩 '+seconds+' 秒',w/2,y+53,14,teal,600,'center')
     y+=91
   }
-  text(reveal?'同桌玩家':'已提交 '+(g.players.length-pending)+' / '+g.players.length,6,y+13,14,ink,800)
-  if(me)text('已猜中 '+me.hits+' 题',w-8,y+13,13,muted,600,'right')
+  text(reveal?'同桌玩家':'还有 '+pending+' 人未提交',6,y+13,14,ink,800)
+  if(me&&!reveal)text('已猜中 '+me.hits+' 题',w-8,y+13,13,muted,600,'right')
   return seats(ui,g,id,y+34,a)
 }

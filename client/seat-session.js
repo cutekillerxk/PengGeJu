@@ -28,6 +28,7 @@ export function acceptSeat(s,{code,token,id},session){
 }
 
 export function coverCards(s){
+  if(typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&s.room?.gameId==='tianji')s.local.hideTianji=true
   if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&s.room?.gameId==='sketch')s.local.hideSketch=true
   s.local.peek=false
   s.local.peel=0

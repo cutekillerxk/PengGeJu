@@ -10,19 +10,25 @@ import {readyStrip,roundHeight,roundStrip} from './round.js'
 
 function roomActions(ui,s,a,y,seatLabel,options={}){
   const {room,session}=s
-  const {button}=ui
-  const x=options.offset||0,w=ui.width-x
+  const {box,text,hit,line}=ui
+  const x=options.offset||0,w=ui.width-x,h=options.height||42
   const host=room.hostId===session.id
   const series=room.festival&&room.festival.phase!=='free'
   const showNext=!series&&!!room.next&&s.games?.length>1&&(host||room.next.open||room.next.mode==='league')
   const report='聚会战报'+(options.count&&room.partyCount&&(!showNext&&!series||w>377)?' · '+room.partyCount+' 局':'')
-  const count=showNext||series?3:2
-  const width=(w-9-9*(count-1))/count
-  const size=count===3&&w<360?13:14
-  button(seatLabel,x+3,y,width,options.height||38,()=>a.open('seating'),options.invited?yellow:'#ccf3e8',{size})
-  button(report,x+12+width,y,width,options.height||38,()=>a.open('party'),options.guest?yellow:white,{size})
-  if(series)button('聚会积分榜',x+21+2*width,y,width,options.height||38,()=>a.open('festival','ranking'),'#dfd3ff',{size})
-  if(showNext)button('下一局玩什么',x+21+2*width,y,width,options.height||38,()=>a.open('next'),room.next.open?yellow:'#dfd3ff',{size})
+  const items=[[report,()=>a.open('party'),options.guest]]
+  if(seatLabel)items.unshift([seatLabel,()=>a.open('seating'),options.invited])
+  if(series)items.push(['聚会积分榜',()=>a.open('festival','ranking')])
+  if(showNext)items.push(['下一局玩什么',()=>a.open('next'),room.next.open])
+  const width=(w-6)/items.length
+  box(x+3,y,w-6,h,13,'#ffffffdc','#e2ddd3',1.2)
+  for(const [i,[label,open,priority]] of items.entries()){
+    const left=x+3+i*width
+    if(i>0)line([left,y+12,left,y+h-12],'#dfd8ce',1.4)
+    if(priority||ui.down===label||ui.hot===label)box(left+3,y+3,width-6,h-6,10,priority?yellow:'#e8e6ff',null)
+    text(label,left+width/2,y+h/2,Math.min(14,Math.floor((width-8)/[...label].length)),priority?ink:'#45445d',800,'center',width-7)
+    hit(label,left,y,width,h,open)
+  }
 }
 
 function chipsLabel(room,id){
@@ -92,34 +98,40 @@ function lobby(ui,s,a,info,host,me,y){
     button('本次战报'+(room.partyCount?' · '+room.partyCount+' 局':''),half+12,y,half,38,()=>a.open('party'),'#ccf3e8',{size:14})
     y+=53
   }else{
-    box(2,y,w-5,75,19,'#ffdd70',null)
-    text('房间号',18,y+19,12,'#795113',700)
-    text(room.code,16,y+48,w<328?27:31,ink,900)
-    if(host){
-      const bw=Math.min(112,Math.floor((w-158)/2)),x=w-12-bw
-      button('聚会大屏',x-9-bw,y+17,bw,39,()=>a.open('screen'),s.display?.status==='live'?'#a7eed6':'#d7eeff',{size:bw<80?12:14})
-      button('邀请好友',x,y+17,bw,39,()=>a.open('invite'),white,{size:bw<80?12:14})
-    }else button('邀请好友',w-130,y+17,112,39,()=>a.open('invite'),white,{icon:'share',size:15})
-    y=festivalStrip(ui,s,a,y+86)
+    const bw=Math.min(107,Math.floor((w-146)/2))
+    const compact=w<344
+    box(2,y,w-5,62,16,'#ffe69e',null)
+    text('房间号',15,y+15,11,'#805716',700)
+    text(room.code,14,y+39,compact?25:29,ink,900,'left',w-2*bw-30)
+    const control=(label,x,fn,primary)=>{
+      const width=host?bw:110
+      box(x,y+11,width,40,12,ui.down===label?yellow:primary?white:s.display?.status==='live'?'#b6f6d7':'#ffffff68',null)
+      text(label,x+width/2,y+31,compact?13:14,ink,800,'center')
+      hit(label,x,y+9,width,44,fn)
+    }
+    if(host)control('聚会大屏',w-18-2*bw,()=>a.open('screen'))
+    control('邀请好友',w-11-(host?bw:110),()=>a.open('invite'),true)
+    y+=73
+    y=festivalStrip(ui,s,a,y)
     if(['between','awards'].includes(room.festival?.phase))return interval(ui,s,a,y,host,true)
   }
   if(ENABLE_UNO&&room.gameId==='uno'){
-    y=unoLobby(ui,s,a,host,y)-6
+    y=unoLobby(ui,s,a,host,y)
   }else{
-    art(info.id,4,y+3,72,56,12)
-    text(info.title,87,y+18,18)
-    text(info.range+' 人  ·  '+info.time+' 分钟',87,y+43,12,muted,500)
-    hit('查看玩法',2,y,w-94,62,()=>a.open('rules',info.id))
+    art(info.id,4,y+3,65,52,11)
+    text(info.title,80,y+17,18,ink,900,'left',w-165)
+    text(info.range+' 人 · '+info.time+' 分钟',80,y+41,12,muted,500,'left',w-160)
+    hit('查看玩法',2,y,w-94,58,()=>a.open('rules',info.id))
     const change=!offline&&host&&s.games.length>1
     const label=change?'换游戏':'规则'
-    box(w-84,y+13,78,36,13,info.tagColor,null)
-    text(label,w-45,y+31,14,ink,700,'center')
-    hit(label,w-88,y+7,86,48,()=>a.open(change?'switch':'rules',room.gameId))
-    y+=82
+    box(w-78,y+10,74,38,12,ui.down===label?yellow:'#eeebfa',null)
+    text(label,w-41,y+29,14,'#514080',800,'center')
+    hit(label,w-86,y+5,84,48,()=>a.open(change?'switch':'rules',room.gameId))
+    y+=69
     if(ENABLE_SPY&&room.gameId==='spy'&&room.spySettings){
       const {custom,packName,theme,count}=room.spySettings
       const title=custom?(host?packName:'房主自定义词库'):theme||'全库随机'
-      y-=10
+      y-=2
       box(2,y,w-5,60,16,'#efe8ff','#ded2f8',1)
       text(title,16,y+19,15,'#412872',800,'left',w-(host?125:30))
       text(count+' 对词 · '+(count===1?'每局相同':!custom&&!theme?'全部主题':'每局随机抽取'),16,y+41,12,'#675388',600,'left',w-119)
@@ -129,19 +141,25 @@ function lobby(ui,s,a,info,host,me,y){
         text('词库设置',w-77,y+30,13,'#58359b')
         hit('词库设置',2,y,w-5,60,()=>a.open('spyLibrary'))
       }
-      y+=77
+      y+=72
     }
   }
   if(typeof ENABLE_SYNC!=='undefined'&&ENABLE_SYNC&&room.gameId==='sync')y=syncLobby(ui,s,a,host,y)
   const seats=room.players, online=seats.filter(p=>p.online && p.seated)
   if(ENABLE_POKER&&room.gameId==='poker'){
     const blind=room.smallBlind??10
-    button('盲注 '+blind+'/'+(blind*2),3,y,offline?w-9:(w-16)/2,36,()=>a.open('blinds'),'#d7f7e7',{size:w<330?13:14})
+    const width=offline?w-6:(w-14)/2
+    const option=(label,x,action,fill)=>{
+      box(x,y,width,42,12,ui.down===label?yellow:fill,null)
+      text(label,x+width/2,y+21,w<330?13:14,ink,800,'center',width-8)
+      hit(label,x,y,width,42,()=>a.open(action))
+    }
+    option('盲注 '+blind+'/'+(blind*2),3,'blinds','#d7f7e7')
     if(!offline){
       const label=chipsLabel(room,me.id)
-      button(label,(w-16)/2+12,y,(w-16)/2,36,()=>a.open('chips'),label.includes('确认')?yellow:white,{size:14})
+      option(label,width+11,'chips',label.includes('确认')?yellow:'#eeebfa')
     }
-    y+=49
+    y+=54
   }
   if(typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&room.gameId==='fuse'){
     box(2,y,w-5,49,14,'#eae3ff',null)
@@ -164,9 +182,12 @@ function lobby(ui,s,a,info,host,me,y){
       y+=missing?31:4
     }
     if(host)button('开始游戏',3,y,w-9,50,()=>a.send({type:'start',settingsVersion,serial:room.serial}),yellow,{disabled:!!missing||!offline&&online.some(p=>!p.ready),size:18})
-    else if(!me?.seated)button(ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.queue?'查看排队':'我要上桌',3,y,w-9,50,()=>a.open('seating'),yellow)
+    else if(!me?.seated){
+      const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.invited?'查看邀请':me?.queue?'查看排队':'我要上桌'
+      button(label,3,y,w-9,50,()=>a.open('seating'),yellow)
+    }
     else button(me?.ready?'取消准备':'准备好了',3,y,w-9,50,()=>a.send({type:'ready',ready:!me?.ready,settingsVersion}),me?.ready?'#ccf3e8':yellow,{size:18})
-    y+=65
+    y+=62
   }
   if(offline){
     const level={easy:'休闲',normal:'标准',hard:'高手'}[room.botLevel]||'标准'
@@ -174,9 +195,11 @@ function lobby(ui,s,a,info,host,me,y){
   }else{
     const waiting=seats.filter(p=>p.queue).length
     const label=ENABLE_POKER&&me?.busted?(me.canRebuy?'补码或观战':'借入或观战'):me?.invited?'查看邀请':me?.queue?'排队第 '+me.queue+' 位':me?.seated?'上桌与观战':'观战中 · 上桌'
-    roomActions(ui,s,a,y,label,{height:36,count:true,invited:me?.invited})
-    y+=52
-    text('上桌 '+online.length+' 人'+(waiting?' · '+waiting+' 排队':''),6,y+13,14,ink,800,'left',w-134)
+    roomActions(ui,s,a,y,host||me?.seated?label:null,{height:42,count:true,invited:me?.invited})
+    y+=58
+    const watching=seats.filter(p=>p.online&&!p.seated&&!p.queue).length
+    const attendance=waiting?' · '+waiting+' 人排队':watching?' · '+watching+' 人观战':''
+    text('房间成员'+attendance,6,y+13,14,ink,800,'left',w-134)
   }
   const count=seats.filter(p=>p.bot).length
   if((typeof ENABLE_PRACTICE==='undefined'||ENABLE_PRACTICE)&&canAdd){
@@ -206,7 +229,8 @@ function lobby(ui,s,a,info,host,me,y){
       if(p.ready&&p.online&&p.seated)ui.icon('check',cx+r,cy+r,10,white)
     }
     const pos=compact?'center':'left',left=compact?cx:x+53,avail=compact?cell-6:cell-59
-    text(p.name+(mine?' · 我':''),left,top+(compact?55:21),compact?13:14,ink,800,pos,avail)
+    const nickname=mine&&[...p.name].length*14+30>avail?'我 · '+p.name:p.name+(mine?' · 我':'')
+    text(nickname,left,top+(compact?55:21),compact?13:14,ink,800,pos,avail)
     const score=ENABLE_POKER&&p.chips!=null?' · '+p.chips:p.played?' · '+(p.score>0?'+':'')+p.score:''
     const team=typeof ENABLE_FUSE!=='undefined'&&ENABLE_FUSE&&p.team?teamNames[p.team-1]+' · ':''
     text(team+status+score,left,top+(compact?73:43),12,p.ready&&p.online?'#08795b':muted,600,pos,avail)
@@ -234,7 +258,7 @@ export function table(ui,s,a) {
   const g=room.game,host=session.id===room.hostId
   const me=room.players.find(p=>p.id===session.id)
   const info=gameById[room.gameId]
-  const top=!g?53:ui.height<480?38:46
+  const top=!g?47:ui.height<480?38:46
   header(ui,s,a,top)
   if(!g)return lobby(ui,s,a,info,host,me,top+3)
   const ended=g.phase==='ended'
@@ -250,8 +274,9 @@ export function table(ui,s,a) {
   const stamped=ENABLE_UNO&&room.gameId==='uno'||ENABLE_DDZ&&room.gameId==='ddz'
   const act=action=>{
     const {match,decision}=g
-    // Drawing is a stream. It shares one decision window with guesses.
-    if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'){
+    // Drawing and private layout edits can share one decision window.
+    if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'||
+       typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&room.gameId==='tianji'){
       return a.send({type:'act',match,decision,action})
     }
     const pending=s.local.pendingAction

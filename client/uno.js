@@ -20,7 +20,8 @@ function headline(g,me){
   }
   const actor=g.players.find(p=>p.id===g.turnId)
   const myself=me?.id===actor?.id
-  if(g.phase==='uno')return myself?'快补报 UNO！':g.canCatch?'现在可以抓漏报！':actor.name+' 漏报了 UNO'
+  if(g.phase==='uno')return myself?'你还剩最后一张':actor.name+' 漏报了 UNO'
+  if(myself&&g.phase==='penalty')return g.canChallenge?'上家还有'+colorName(g.previousColor)+'牌吗？':'待摸 '+g.drawCount+' 张'
   const verb={play:'出牌',drawn:'决定是否出牌',color:'选色',penalty:'回应罚摸'}
   return '轮到'+(myself?'你':' '+actor.name+' ')+verb[g.phase]
 }
@@ -175,11 +176,11 @@ function plan(g,me,playable,state,act,change,hidden){
       }
     }else if(g.phase==='penalty'){
       if(g.canChallenge){
-        notes.push('上家还有'+colorName(g.previousColor)+'牌吗？猜对上家摸 4 张，你继续。')
-        notes.push('猜错摸 6 张，接受摸 4 张，都会跳过。')
+        notes.push('质疑成功，上家摸 4 张，你继续出牌')
+        notes.push('猜错摸 6 张，接受摸 4 张，都跳过本轮')
       }else{
         const prefix=g.stacked&&g.challenge&&g.top.value==='draw4'?'叠加不可质疑。':''
-        notes.push(prefix+'接受后摸 '+g.drawCount+' 张并跳过')
+        notes.push(prefix+'接受罚摸会跳过本轮')
       }
       if(g.canAccept)add('摸 '+g.drawCount+' 张',()=>act({type:'accept'}),yellow)
       if(g.canChallenge)add('质疑',()=>act({type:'challenge'}),rose)
@@ -193,7 +194,7 @@ function plan(g,me,playable,state,act,change,hidden){
       if(playable.some(c=>shouldCall(g,c))){
         report()
         notes.push(state.armed?'已预报，选牌后出牌即可':'出完只剩 1 张时，先点「报 UNO」')
-      }else notes.push(playable.length?'可接'+colorName(g.color)+(wild(g.top)?'':'、'+faceName(g.top.value))+' 或万能牌':'没有可出的牌，摸 1 张试试')
+      }else notes.push(playable.length?'可接'+colorName(g.color)+(wild(g.top)?'':'、'+faceName(g.top.value))+' 或万能牌':'无牌可出，请摸牌')
     }
   }
   const playCard=c=>act({type:'play',cardId:c.id,uno:false})
@@ -279,9 +280,13 @@ function hand(ui,g,me,playable,state,change,hidden,toggle,plan,a,room,y,availabl
     key(ui,'上页',w-179,cy-15,40,30,()=>flip(state.page-1),white,12,!state.page)
     text((state.page+1)+'/'+pages,w-121,cy,11,muted,700,'center')
     key(ui,'下页',w-104,cy-15,40,30,()=>flip(state.page+1),white,12,state.page+1>=pages)
+  }else if(ended){
+    // Cumulative points follow in the shared round strip.
+    text(own,49,cy,14,ink,800,'left',w-188)
+    text(total,w-4,cy,12,plum,700,'right',132)
   }else{
-    const right=ended?w-4:w-88
-    const reserved=ended?132:total.length<6?45:84
+    const right=w-88
+    const reserved=total.length<6?45:84
     text(own,49,cy-8,14,ink,800,'left',right-54-reserved)
     text(roomScore,49,cy+10,12,muted,600,'left',right-54-reserved)
     text(total,right,cy,12,plum,700,'right',reserved)
@@ -376,8 +381,8 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
   }
   let controls=p.notes.length*noteH+(clockH?clockH+5:6)+buttons
   let tip=''
-  if(g.canCallUno)tip='你只剩 1 张牌，先补报就不会被罚摸 2 张'
-  else if(g.canCatch)tip=g.players.find(q=>q.id===g.turnId).name+' 漏报，抓到后对方摸 2 张'
+  if(g.canCallUno)tip='及时补报可免摸 2 张'
+  else if(g.canCatch)tip='抓到漏报，对方摸 2 张'
   else if(hidden&&clockH)tip='手牌已盖住，点「查看手牌」继续操作'
   else if(!ended&&!g.lastEvent&&g.phase==='play'&&(g.decision===0||ui.motion?.deal)&&
     !['skip','reverse','draw2'].includes(g.top.value))
@@ -396,7 +401,8 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
   }
   let y=status(ui,tip?{...g,lastEvent:null}:g,me,headline(g,me),tip||(ended?reason[g.endReason]:g.message))
   const remaining=H-y
-  const reserved=(compact?119:135)+Math.max(controls,compact?72:92)
+  const noteGap=p.notes.length&&H>=570?8:0
+  const reserved=(compact?119:135)+Math.max(controls+noteGap,compact?72:92)
   const target=!me?Math.min(480,remaining-8):ended?Math.min(478,remaining-70):
     Math.min(440,Math.floor(H*.51),remaining-reserved)
   const table=arena(ui,g,meId,a,room,y,target)
@@ -405,7 +411,8 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
   y=table.bottom+3
   if(me){
     const toggle=()=>{local.hideUno=!hidden;refresh()}
-    y=hand(ui,g,me,playable,state,change,hidden,toggle,p,a,room,y,H-y-controls,motion)
+    y=hand(ui,g,me,playable,state,change,hidden,toggle,p,a,room,y,H-y-controls-noteGap,motion)
+    y+=noteGap
     if(!ended&&(clockH||p.actions.length||p.notes.length||p.palette))y=decisions(ui,p,y,compact,clockH)
   }
   motion.finish()

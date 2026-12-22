@@ -1,4 +1,6 @@
 import { gameSpecs } from './game-specs.js'
+import * as tianji from './games/tianji.js'
+import { tianjiAction } from './bots/tianji.js'
 import * as dice from './games/dice.js'
 import * as sketch from './games/sketch.js'
 import { diceAction } from './bots/dice.js'
@@ -33,6 +35,10 @@ const defaults = {
 }
 
 const adapters = {
+  tianji: {
+    engine:tianji, bot:tianjiAction, allowExtend:()=>false,
+    lost:(change,game)=>change === 0 && game.winnerIds.length > 0,
+  },
   dice: {engine:dice, bot:(view,id)=>diceAction(view,id)},
   sketch: {engine:sketch, bot:sketchAction, allowExtend:()=>false},
   sync: {

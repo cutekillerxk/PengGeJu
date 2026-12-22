@@ -59,6 +59,9 @@ function special(row, { player, result, seat }, gameId, game) {
     case 'dice':
       row.catches=(row.catches||0)+(seat.catches||0)
       return seat.catches>0
+    case 'tianji':
+      row.lanesWon = (row.lanesWon || 0) + player.points
+      return player.points === 3
     case 'sketch':
       row.sketches=(row.sketches||0)+player.hits
       return seat.honors.has('一画就懂')
@@ -136,6 +139,7 @@ function ceremony(entries, count) {
   best('allIn', '赌怪', r => r.allIn, n => '主动全下 ' + n + ' 次')
   best('rescue', '最佳搭档', r => r.rescues, n => '成功救援队友 ' + n + ' 次')
   best('dice', '识破高手', r=>r.catches||0, n=>'成功识破 '+n+' 次吹牛')
+  best('tianji', '排兵布阵', r => r.lanesWon || 0, n => '田忌赛马累计赢下 ' + n + ' 道')
   best('sketch', '猜画达人', r=>r.sketches||0, n=>'猜中 '+n+' 幅画')
   best('sync', '默契之王', r => r.hits, n => '猜中 ' + n + ' 道默契题')
   best('detective', '火眼金睛', r => r.detective, n => '有 ' + n + ' 局成功质疑或抓到漏报')

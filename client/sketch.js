@@ -214,7 +214,7 @@ function controls(ui,s,g,act,refresh){
   }else{
     const first=firstSolver(g)
     const note=s.full?'画板已满，请撤销或清空':first?
-      shortName(first)+' 最先猜中 · 你已得 '+s.correct+' 分':'只画图，不说答案 · 每有 1 人猜中你加 1 分'
+      shortName(first)+' 最先猜中':'只画图，不说答案 · 每人猜中加 1 分'
     text(note,w/2,y+9,13,first?deep:muted,first?800:600,'center',w-12)
     y+=28
   }
@@ -225,8 +225,8 @@ function choices(ui,g,act,mine,local,refresh){
   const {width:w,box,text,button,icon,hit}=ui
   const hidden=mine&&local.hideSketch
   box(4,48,w-11,94,18,mint,ink,2.1,3)
-  text(mine?'选一个词，偷偷记住它':'画手正在挑选题目',19,78,w<345?18:20,deep,900,'left',w-102)
-  text(mine?'用图说话，不写字、不说答案':'看画面猜词，先猜中得 3 分',19,113,13,deep,700,'left',w-104)
+  text(mine?'记住画词，别泄题':'画手正在选词',19,78,w<345?18:20,deep,900,'left',w-102)
+  text(mine?'只画图，不写字、不说答案':'看画面猜词，先猜中得 3 分',19,113,13,deep,700,'left',w-104)
   ui.art('sketch',w-85,59,66,71,15)
   let y=158
   if(!mine){
@@ -257,10 +257,14 @@ function board(ui,g,id,me,myPen,local,refresh,a){
   const s=local.sketch,reveal=g.phase==='result'
   const hidden=myPen&&(local.hideSketch||s.masked)&&!reveal
   const label=reveal?'答案':myPen?'画词':'提示'
-  const value=reveal?g.word:hidden?'点开看词':myPen?g.word:g.category+' · '+g.length+' 个字'
+  const value=reveal?g.word:hidden?'已隐藏':myPen?g.word:g.category+' · '+g.length+' 个字'
   box(4,46,w-11,51,13,reveal?yellow:myPen?cream:mint,null)
   text(label,17,71,14,ink,700)
-  text(value,62,71,w<340&&!myPen&&!reveal?16:20,ink,900,'left',myPen&&!reveal?w-134:w-162)
+  // Reserve the real width of the gain badge and hide button. They share
+  // this line with the private word once the first player guesses it.
+  const space=myPen&&!reveal?(s.correct?w-210:w-134):w-162
+  const size=Math.min(w<340&&!myPen&&!reveal?16:20,Math.floor(space/[...value].length))
+  text(value,62,71,size,ink,900,'left',space)
   if(myPen&&!reveal){
     if(s.correct)bonus(ui,g,s,me,myPen)
     text(hidden?'显示':'隐藏',w-38,71,14,deep,800,'center')
@@ -289,10 +293,12 @@ function board(ui,g,id,me,myPen,local,refresh,a){
 function audience(ui,g,me,local,y,act,a){
   const {width:w,button,box,text}=ui
   const s=local.sketch
-  if(!me||me.done){
-    const status=!me?'观战中':me.solved?'猜对啦！本题 +'+me.gain+' 分':'已放弃本题'
+  if(!me)return y+7
+  if(me.done){
+    const status=me.solved?'先保密，等大家一起揭晓':'已放弃本题'
     box(4,y,w-11,45,12,me?.solved?mint:cream,null)
     text(status,w/2,y+22,16,ink,800,'center')
+    return y+58
   }else{
     const ask=s.passUntil>ui.now
     button('输入答案',4,y,w-118,45,()=>{
@@ -308,7 +314,7 @@ function audience(ui,g,me,local,y,act,a){
     },ask?peach:white,{size:14})
   }
   const first=firstSolver(g)
-  const hint=g.solo?'示范画手正在分步展示预绘图案':me?.solved?'先保密，等大家一起揭晓':
+  const hint=g.solo?'示范画手正在逐笔作画':
     first?shortName(first)+' 最先猜中 · 其他人猜中得 2 分':'答错可再猜 · 第一个猜对得 3 分'
   text(hint,w/2,y+69,13,muted,700,'center',w-12)
   return y+91
@@ -379,8 +385,7 @@ export function sketch(ui,g,id,act,local,refresh,a){
       button(g.round===g.total?'查看结果':'下一题',4,y,w-11,44,()=>act({type:'result',round:g.round}),yellow)
       y+=56
     }
-    const note=g.solo&&myPen?'自由练习':me?'本题 +'+me.gain+' 分':'已揭晓'
-    text(note+' · '+seconds+' 秒后自动继续',w/2,y+10,14,deep,700,'center')
+    text(seconds+' 秒后自动继续',w/2,y+10,14,deep,700,'center')
     y+=32
   }else{
     if(me&&!me.done)ui.actionClock(4,y,w-11,36,{label:myPen?'画出这个词':'输入你猜到的词'})
