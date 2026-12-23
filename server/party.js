@@ -96,16 +96,19 @@ function syncEvents(hand, g, now) {
 }
 
 function tianjiEvents(hand, g, now) {
-  if (g.phase !== 'show' && g.phase !== 'ended') return
+  if (!['show', 'scored', 'ended'].includes(g.phase)) return
   const names = ['前道高牌', '中道十点半', '后道炸金花']
-  // A snapshot can resume between two reveals. Record each lane once and
-  // keep the recap independent of any private card or arrangement data.
-  for (let i = hand.tallied ?? 0; i < g.revealed && i < names.length; i++) {
+  // The journal starts with the deal, followed by one event per lane.
+  // Preserve existing timestamps when resuming an old in-progress table
+  // whose original one-point awards have been upgraded to weighted scores.
+  for (let i = 0; i < g.revealed && i < names.length; i++) {
     const winners = g.players.filter(p => p.lanes[i].won)
-    const result = winners.length ? winners.map(p => p.name).join('、') + (winners.length > 1 ? ' 各得 1 分' : ' 得 1 分') :
+    const value = g.laneValues?.[i] ?? 1
+    const result = winners.length ? winners.map(p => p.name).join('、') + (winners.length > 1 ? ' 各得 ' : ' 得 ') + value + ' 分' :
       i === 1 && g.players.every(p => p.lanes[i].label === '爆牌') ? '全桌爆牌，不计分' : '全桌平手，不计分'
-    add(hand, now, names[i] + ' · ' + result)
-    hand.tallied = i + 1
+    const text = names[i] + ' · ' + result
+    if (hand.events[i + 1]) hand.events[i + 1].text = text
+    else add(hand, now, text)
   }
 }
 
@@ -124,7 +127,7 @@ function title(gameId, g) {
   if (gameId === 'tianji') {
     if (!g.winnerIds.length) return '三道比完 · 全桌平局'
     const best = Math.max(...g.players.map(p => p.points))
-    return (g.winnerIds.length > 1 ? '并列获胜' : '胜出') + ' · 赢下 ' + best + ' 道'
+    return (g.winnerIds.length > 1 ? '并列获胜' : '胜出') + ' · ' + best + ' 分'
   }
   if (gameId === 'dice') return g.winnerIds.length ? '开盅 '+g.total+' 轮 · 最高 '+Math.max(...g.players.map(p=>p.points))+' 分' : '开盅平局'
   if (gameId === 'sketch') return '猜中 '+g.players.reduce((n,p)=>n+p.hits,0)+' 人次 · 最高 '+Math.max(...g.players.map(p=>p.score))+' 分'
@@ -161,7 +164,7 @@ function credit(data, hand, seat, g, change) {
   row.farmerWins = gameId === 'ddz' && change > 0 && g.landlordId !== seat.id ? (row.farmerWins || 0) + 1 : 0
   row.shoveWins = gameId === 'poker' && change > 0 && player.shoved ? (row.shoveWins || 0) + 1 : 0
   if (gameId === 'sync' && player.hits > 0 && player.hits === g.total) seat.honors.add('预言家')
-  if (gameId === 'tianji' && player.points === 3) seat.honors.add('三道全胜')
+  if (gameId === 'tianji' && player.lanes.filter(l => l.won).length === 3) seat.honors.add('三道全胜')
   for (const honor of seat.honors) row.honors.add(honor)
   if (change <= 0) {
     row.streak = 0

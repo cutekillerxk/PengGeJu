@@ -47,6 +47,18 @@ export function nudgeTarget(room,meId,now){
   return seated(g.turnId)??null
 }
 
+// A short simultaneous reveal has no single turn owner. Never inspect hands.
+export function raceNudgeTarget(room,meId,targetId,now){
+  const g=room.game
+  if(room.gameId!=='tianji'||g?.phase!=='show'||g.voided||meId===targetId||
+    !(g.deadline-now>1000&&now-(g.deadline-g.clockMs)>=1100))return null
+  const seated=id=>room.players.find(p=>p.id===id&&!p.bot&&
+    (room.seats ? room.seats.has(id)&&p.client?.readyState===1 : p.playing&&p.online))
+  if(!seated(meId)||g.players.find(p=>p.id===meId)?.lanes?.length!==g.revealed+1||
+    g.players.find(p=>p.id===targetId)?.lanes?.length!==g.revealed)return null
+  return seated(targetId)??null
+}
+
 export const offerDuration=7500
 export const responseCooldown=1200
 export const replies={

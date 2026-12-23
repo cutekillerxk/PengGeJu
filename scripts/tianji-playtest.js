@@ -28,6 +28,7 @@ async function device(width,height){
     const m=JSON.parse(payload)
     if(m.type==='error')errors.push(m.message)
     if(m.type==='state')p.room=m.room
+    if(m.type==='nudge')p.urged=m
     if(m.type==='screenStatus'&&m.code)p.pair=m.code
   }))
   return p
@@ -92,13 +93,37 @@ try{
   assert.ok(b.room.game.players.every(p=>!p.cards&&!p.lanes.length))
   await tap(b,'锁定排阵')
   for(let n=1;n<=3;n++){
-    await until(()=>[a,b,watcher].every(p=>p.room.game.revealed===n))
+    const phones=[a,b,watcher]
+    await until(()=>phones.every(p=>p.room.game.phase==='show'&&p.room.game.revealed===n-1))
+    assert.equal(await button(watcher,'开！').count(),0)
+    await tv.locator('.race-open[data-lane="'+(n-1)+'"]').waitFor()
+    await button(b,'开！').waitFor()
+    await shot(b,'open-'+n)
+    await tap(a,'开！')
+    await until(()=>watcher.room.game.players.some(p=>p.lanes.length===n))
+    assert.deepEqual(watcher.room.game.players.map(p=>p.lanes.length).sort(),[n-1,n])
+    assert.equal(await button(a,'开！').count(),0)
+    await tv.locator('.race-pair.pending').first().waitFor()
+    if(n===1){
+      await button(a,'催一催 柚子').waitFor()
+      await shot(a,'urge')
+      await tap(a,'催一催 柚子')
+      await until(()=>b.urged&&a.urged)
+      assert.equal(watcher.urged,undefined)
+      await shot(b,'nudged')
+    }else{
+      await wait(480)
+      await shot(b,'other-open-'+n)
+    }
+    await tap(b,'开！')
+    await shot(b,'burst-'+n)
+    await until(()=>phones.every(p=>p.room.game.revealed===n))
     for(const p of watcher.room.game.players){
       assert.deepEqual(p.lanes.map(l=>l.cards.length),[1,2,3].slice(0,n))
-      assert.equal(p.points,p.lanes.filter(l=>l.won).length)
+      assert.equal(p.points,p.lanes.reduce((sum,l,i)=>sum+(l.won?i+1:0),0))
     }
     await tv.locator('.race-open').waitFor()
-    await wait(820)
+    await wait(360)
     await shot(b,'stage-'+n)
   }
   await until(()=>[a,b,watcher].every(p=>p.room.game.phase==='ended'))
@@ -110,5 +135,5 @@ try{
   assert.equal(b.room.game.revealed,0)
   assert.ok(b.room.game.players.every(p=>!p.done&&!p.lanes.length))
   assert.deepEqual(errors,[])
-  console.log('通过田忌赛马双手机换牌、拖动、重连盖牌、第三人观战、逐道公开、大屏与再开')
+  console.log('通过田忌赛马双手机换牌、拖动、重连盖牌、第三人观战、逐人开牌、催一催、加权结算、大屏与再开')
 }finally{await close()}

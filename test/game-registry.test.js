@@ -39,7 +39,7 @@ function table(gameId) {
   const seated = Array.from({length: adapter.practiceSize}, (_, i) => ({
     id: 'p' + i, name: '机·' + i, avatar: i, bot: true, tokenHash: 'private', scores: {},
   }))
-  if(gameId==='sketch')seated[1].bot=false
+  if(gameId==='sketch'||gameId==='tianji')seated[1].bot=false
   const previous = { dealerId: 'gone', seats: ['p0', 'gone', 'p1', 'p2'] }
   const room = {
     gameId, hostId: host.id, players: [host, ...seated], seats: new Set(seated.map(p => p.id)),
@@ -133,7 +133,8 @@ test('各游戏共用计时与机器人调度，按首位机器人截止时间�
     job.requested = true
     assert.equal(runBots(room, job.at - 1, applyAction), false)
     assert.equal(runBots(room, job.at, applyAction), true, id)
-    assert.notEqual(room.botJobs, original)
+    if(id==='tianji')assert.equal(room.botJobs, original)
+    else assert.notEqual(room.botJobs, original)
     if (id === 'spy') {
       assert.equal(room.decision, 0)
       assert.equal(g.players.filter(p => p.confirmed).length, 1)

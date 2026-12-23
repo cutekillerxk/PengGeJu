@@ -59,9 +59,11 @@ function special(row, { player, result, seat }, gameId, game) {
     case 'dice':
       row.catches=(row.catches||0)+(seat.catches||0)
       return seat.catches>0
-    case 'tianji':
-      row.lanesWon = (row.lanesWon || 0) + player.points
-      return player.points === 3
+    case 'tianji': {
+      const wins = player.lanes.filter(lane => lane.won).length
+      row.lanesWon = (row.lanesWon || 0) + wins
+      return wins === 3
+    }
     case 'sketch':
       row.sketches=(row.sketches||0)+player.hits
       return seat.honors.has('一画就懂')

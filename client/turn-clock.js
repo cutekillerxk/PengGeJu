@@ -5,7 +5,8 @@ import {ink,white} from './draw.js'
 // bar, including actual extra seconds and any cap imposed by a timed round.
 function task(id,g){
   if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&id==='tianji'){
-    if(g.phase==='show')return [4,'查看本道结果',g.revealed===3?'后结算':'后揭下一道','']
+    if(g.phase==='show')return [10,'点「开！」亮出本道','后自动开牌','本道已自动开牌']
+    if(g.phase==='scored')return [1,'本道得分','后继续','']
     return [45,'排好六张牌','后自动锁定','已按当前排法锁定']
   }
   if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&id==='dice'){

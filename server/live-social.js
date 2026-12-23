@@ -1,16 +1,33 @@
 import {requireValid,send} from './room-protocol.js'
-import {canSpectateReact,nudgeCooldown,nudgeTarget,spectatorCooldown,spectatorKinds} from './reaction-types.js'
+import {canSpectateReact,nudgeCooldown,nudgeTarget,raceNudgeTarget,spectatorCooldown,spectatorKinds} from './reaction-types.js'
 
 // These effects never enter a snapshot, replay, score, or rematch.
 const lastNudge=new WeakMap()
 const sentAt=new WeakMap()
 const receivedAt=new WeakMap()
 const reactions=new WeakMap()
+const raceReminders=new WeakMap()
 const chorusWindow=4000
 
 export function nudge(room,player,request,now){
   const {serial,decision,game}=room
   requireValid(request.serial===serial && request.decision===decision,'回合已更新')
+  if(room.gameId==='tianji'){
+    const target=raceNudgeTarget(room,player.id,request.targetId,now)
+    requireValid(target,'对方已经开牌或当前无法催牌')
+    let lane=raceReminders.get(game)
+    if(lane?.decision!==decision){
+      lane={decision,sent:new Set(),received:new Set()}
+      raceReminders.set(game,lane)
+    }
+    requireValid(!lane.sent.has(player.id)&&!lane.received.has(target.id),'这道已经催过啦')
+    lane.sent.add(player.id)
+    lane.received.add(target.id)
+    const message={type:'nudge',serial,decision,id:player.id,targetId:target.id}
+    send(target.client,message)
+    send(player.client,message)
+    return
+  }
   const target=nudgeTarget(room,player.id,now)
   requireValid(target && target.id===request.targetId,'现在无法提醒这位玩家')
   // Playing a tool in Fuse changes the decision but keeps the same draw.

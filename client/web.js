@@ -37,7 +37,7 @@ const controller=run({
   image(id,fn){
     const img=new Image()
     img.onload=()=>fn(img)
-    img.src=(standalone?'assets/':'/assets/')+id+(typeof WEBP_COVERS !== 'undefined' && WEBP_COVERS ? '.webp?v=0280' : '.png')
+    img.src=(standalone?'assets/':'/assets/')+id+(typeof WEBP_COVERS !== 'undefined' && WEBP_COVERS ? '.webp?v=0281' : '.png')
   },
   connect,
   dismissInput(){if(dialog.open)dialog.close()},

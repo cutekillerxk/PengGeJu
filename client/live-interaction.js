@@ -97,13 +97,18 @@ export function reminderTarget(s,now){
 
 export function receiveNudge(s,msg,now){
   const g=s.room?.game,me=s.session?.id
+  const race=(typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&s.room?.gameId==='tianji'
   if(!g||!me||s.quiet||g.phase==='ended'||msg.serial!==s.room.serial||
-    msg.decision!==g.decision||g.turnId!==msg.targetId||me!==msg.targetId&&me!==msg.id||
-    g.deadline<=now+(s.skew||0)+3000)return
+    msg.decision!==g.decision||me!==msg.targetId&&me!==msg.id||
+    g.deadline<=now+(s.skew||0)+(race?0:3000))return
+  if(race){
+    if(g.phase!=='show'||g.players.find(p=>p.id===msg.targetId)?.lanes?.length!==g.revealed||
+      g.players.find(p=>p.id===msg.id)?.lanes?.length!==g.revealed+1)return
+  }else if(g.turnId!==msg.targetId)return
   const sent=msg.id===me
   const friend=s.room.players.find(p=>p.id===(sent?msg.targetId:msg.id)&&!p.bot&&p.playing)
   if(!friend)return
-  if(sent)s.lastNudge=now
-  s.reminder={name:friend.name,avatar:friend.avatar,sent,until:now+2100}
+  if(sent&&!race)s.lastNudge=now
+  s.reminder={name:friend.name,avatar:friend.avatar,sent,until:now+2100,...(race?{race:true}:{})}
   return s.reminder
 }

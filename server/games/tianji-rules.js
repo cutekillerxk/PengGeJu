@@ -3,6 +3,7 @@
 const ranks = '23456789TJQKA'
 const types = ['散牌', '对子', '顺子', '同花', '同花顺', '豹子']
 const rank = card => ranks.indexOf(card[0]) + 2
+export const laneValues = Object.freeze([1, 2, 3])
 
 function halfPointValue(n) {
   if (n === 14) return 1

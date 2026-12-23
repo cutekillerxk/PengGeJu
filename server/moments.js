@@ -109,11 +109,14 @@ function tianjiMoments(g, offer) {
   if (!winners.length) return offer(20, 'finish', '不分高下', '三道比完，全桌同分，打成平局')
   const p = winners[0]
   if (winners.length > 1) return offer(45, 'finish', '并驾齐驱',
-    winners.length + ' 位玩家各赢下 ' + p.points + ' 道，并列第一')
-  if (p.points === 3) return offer(82, 'sweep', '三道全胜', p.name + ' 从高牌一路赢到炸金花，拿满 3 分', p)
-  if (p.points === 2 && !p.lanes[0].won && g.players.some(q => q.lanes[0].won))
+    winners.length + ' 位玩家各得 ' + p.points + ' 分，并列第一')
+  if (p.lanes.filter(lane => lane.won).length === 3)
+    return offer(82, 'sweep', '三道全胜', p.name + ' 从高牌一路赢到炸金花，拿满 ' + p.points + ' 分', p)
+  if (p.lanes[1].won && p.lanes[2].won && !p.lanes[0].won && g.players.some(q => q.lanes[0].won))
     return offer(74, 'comeback', '后来居上', p.name + ' 前道落后，连赢十点半和炸金花，逆转夺冠', p)
-  offer(35, 'finish', '排兵布阵', p.name + ' 赢下 ' + p.points + ' 道，拿下本局', p)
+  if (p.lanes[2].won && g.players.some(q => !q.lanes[2].won && q.points > p.points - (g.laneValues?.[2] ?? 1)))
+    return offer(74, 'comeback', '后道逆袭', p.name + ' 靠炸金花反超，以 ' + p.points + ' 分胜出', p)
+  offer(35, 'finish', '排兵布阵', p.name + ' 以 ' + p.points + ' 分拿下本局', p)
 }
 
 export function selectMoments(hand, g, players) {

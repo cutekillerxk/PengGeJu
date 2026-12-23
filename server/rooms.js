@@ -289,6 +289,7 @@ export function attachRooms(httpServer, { games: gameIds = games.keys(), clock =
     if (room.festival?.plan.some(id=>!enabled.has(id))) delete room.festival
     // Legacy two-pile deals cannot resume with a different roster and deck.
     if(room.gameId==='fuse'&&room.game?.piles)resetLobby(room)
+    if(room.gameId==='tianji'&&room.game)games.get('tianji').engine.restore(room.game,room.restoreAt??clock())
     if (room.game?.phase==='ended') settle(room,clock())
     else if (room.game && party.recorded(room.match.id)) {
       // A legacy snapshot can predate a committed result. The old wallet

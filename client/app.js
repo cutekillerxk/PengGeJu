@@ -93,6 +93,8 @@ export function run(platform){
     ui.height=height
     ui.now=now+s.skew
     ui.skew=s.skew
+    ui.quiet=s.quiet
+    ui.raceReminder=s.reminder?.race&&s.reminder.until>now&&!s.quiet?s.reminder:null
     ui.reducedMotion=s.reducedMotion
     ui.lowFx=ui.reducedMotion||measure(now,!!s.room&&!s.modal&&!!(ui.motion||ui.animating||ui.tween<1))
     clockFrame(ui,s)
@@ -192,7 +194,7 @@ export function run(platform){
       announcement=timeoutNote.label
     }
     if(!announcement&&!s.modal&&s.reminder?.until>now&&!s.reminder.sent)
-      announcement=s.reminder.name+' 提醒你，轮到你啦'
+      announcement=s.reminder.name+(s.reminder.race?' 喊你开牌！':' 提醒你，轮到你啦')
     if(reminder&&ui.clock?.seconds<=3)announcement=reminder
     const msg=note||((!s.online&&s.room)||awaiting?'正在重新连接…':'')
     if(msg){
@@ -485,7 +487,10 @@ export function run(platform){
       if(!hidden&&!awaiting&&!s.modal&&s.online){
         const reminder=receiveNudge(s,msg,lastReply)
         if(reminder){
-          if(!reminder.sent)buzz(23)
+          if(!reminder.sent){
+            buzz(reminder.race?[30,55,30]:23)
+            if(reminder.race&&s.sound)platform.sound('ready')
+          }
           setTimeout(refresh,2120)
         }
       }

@@ -174,6 +174,18 @@ async function exercise(browser, device, width, height) {
       // Let the opening deal finish before recording the table.
       await page.waitForTimeout(1500)
       await inspect(page, device + ' ' + id)
+      if(id==='tianji'){
+        await press(button('锁定排阵'))
+        for(let i=0;i<3;i++){
+          const open=button('开！')
+          await open.waitFor()
+          if(i===0)await screenshot('tianji-open')
+          await press(open)
+          await open.waitFor({state:'hidden'})
+        }
+        await button('再来一局').waitFor()
+        await inspect(page,device+' 田忌赛马手动开牌和结算')
+      }
       if (id === 'uno') assert.equal(await button(/^互动 机·/).count(), 3, 'UNO 应有三位机器人对手')
       assert.equal(await button(/^(邀请好友|创建房间|账号管理)$/).count(), 0, '单机版不应出现联网操作')
       await screenshot(id)

@@ -1,10 +1,11 @@
 import { randomInt } from 'node:crypto'
 import { requireValid } from '../room-protocol.js'
 import { tianjiSpec } from '../game-specs.js'
-import { compareScores, laneLabel, laneScore } from './tianji-rules.js'
+import { compareScores, laneLabel, laneScore, laneValues } from './tianji-rules.js'
 
 const arrangeMs = 45_000
-const showMs = 4_000
+const openMs = 10_000
+const scoredMs = 850
 const offsets = [0, 1, 3, 6]
 
 export function create(roster, {botLevel} = {}, now = Date.now()) {
@@ -14,29 +15,60 @@ export function create(roster, {botLevel} = {}, now = Date.now()) {
     id, name, avatar, bot, done:false, auto:false, points:0, lanes:[],
     cards:Array.from({length:6}, () => deck.splice(randomInt(deck.length),1)[0]),
   }))
-  return {players, botLevel, phase:'arrange', deadline:now + arrangeMs, revealed:0, winnerIds:[]}
+  return {players, botLevel, laneValues, phase:'arrange', deadline:now + arrangeMs, revealed:0, winnerIds:[]}
 }
 
-// Only score the lane being opened. Scores, automatic locks and published
-// cards survive a restore without ever having to replay a reveal.
-function reveal(g, now) {
+// Older in-progress tables published the entire lane at once. Preserve
+// exactly those cards and never rewrite an already settled result.
+export function restore(g, now) {
+  if (g.laneValues || g.phase === 'ended') return
+  g.laneValues = laneValues
+  if (g.phase !== 'show') return
+  for (const p of g.players) {
+    p.points = p.lanes.reduce((total,lane,i) => total + (lane.won ? laneValues[i] : 0), 0)
+  }
+  g.phase = 'scored'
+  g.clockMs = scoredMs
+  g.deadline = now + scoredMs
+}
+
+function beginLane(g, now) {
+  g.phase = 'show'
+  g.deadline = now + openMs
+}
+
+// 'revealed' counts fully scored lanes. During 'show' each seat may have
+// one additional public hand. No comparison happens until all are open.
+function openLane(p, index) {
+  const cards = p.cards.slice(offsets[index], offsets[index+1])
+  p.lanes.push({cards, label:laneLabel(index, cards), won:false})
+}
+
+function scoreLane(g, now) {
   const index = g.revealed
-  const cards = g.players.map(p => p.cards.slice(offsets[index], offsets[index+1]))
-  const scores = cards.map(row => laneScore(index, row))
+  const scores = g.players.map(p => laneScore(index, p.lanes[index].cards))
   const best = scores.reduce((a,b) => compareScores(a,b) > 0 ? a : b)
   const allEqual = scores.every(score => compareScores(score, best) === 0)
   g.players.forEach((p,i) => {
     const won = !allEqual && compareScores(scores[i], best) === 0
-    if (won) p.points++
-    p.lanes.push({cards:cards[i], label:laneLabel(index, cards[i]), won})
+    if (won) p.points += laneValues[index]
+    p.lanes[index].won = won
   })
   g.revealed++
-  g.phase = 'show'
-  g.deadline = now + showMs
+  g.phase = 'scored'
+  g.deadline = now + scoredMs
 }
 
 export function act(g, id, action, now = Date.now()) {
   const player = g.players.find(p => p.id === id)
+  if (action?.type === 'open') {
+    requireValid(player && g.phase === 'show' && now < g.deadline, '当前不能开牌')
+    requireValid(action.lane === g.revealed, '请开当前这道牌')
+    requireValid(player.lanes.length === g.revealed, '这道牌已经开过了')
+    openLane(player, g.revealed)
+    if (g.players.every(p => p.lanes.length > g.revealed)) scoreLane(g, now)
+    return
+  }
   requireValid(player && g.phase === 'arrange' && now < g.deadline, '当前不能排牌')
   requireValid(!player.done, '已经锁定，请等待其他人')
   requireValid(action?.type === 'arrange' || action?.type === 'lock', '请选择排牌或锁定')
@@ -47,7 +79,7 @@ export function act(g, id, action, now = Date.now()) {
   player.cards = [...cards]
   if (action.type === 'lock') {
     player.done = true
-    if (g.players.every(p => p.done)) reveal(g, now)
+    if (g.players.every(p => p.done)) beginLane(g, now)
   }
 }
 
@@ -56,8 +88,12 @@ export function tick(g, now = Date.now()) {
   if (g.phase === 'arrange') {
     for (const p of g.players) if (!p.done) p.auto = p.done = true
   }
-  if (g.revealed < 3) reveal(g, now)
-  else {
+  if (g.phase === 'show') {
+    for (const p of g.players) if (p.lanes.length === g.revealed) openLane(p, g.revealed)
+    scoreLane(g, now)
+  } else if (g.revealed < 3) {
+    beginLane(g, now)
+  } else {
     const best = Math.max(...g.players.map(p => p.points))
     const winners = g.players.filter(p => p.points === best)
     g.winnerIds = winners.length === g.players.length ? [] : winners.map(p => p.id)
@@ -74,7 +110,7 @@ export function view(g, id) {
     id, name, avatar, bot, done, auto, points,
     lanes:lanes.map(({cards,label,won}) => ({cards:[...cards], label, won})),
   }))
-  return {phase, deadline, revealed, botLevel, players,
+  return {phase, deadline, revealed, botLevel, players, laneValues:[...(g.laneValues || [1,1,1])],
     ...(me ? {mine:[...me.cards]} : {}),
     ...(phase === 'ended' ? {winnerIds:[...g.winnerIds]} : {})}
 }

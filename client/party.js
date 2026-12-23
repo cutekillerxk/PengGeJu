@@ -193,8 +193,7 @@ function overview(ui,s,a,w,report,platform){
       avatar(p.avatar,24,y+21,29)
       const points=p.roundScore!=null
       text(p.name,47,y+21,14,ink,700,'left',w-(points?180:148))
-      const laneScore=typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&d.gameId==='tianji'
-      const score=points?(laneScore?'赢 '+p.roundScore+' 道':p.roundScore+' 分')+' · 战绩 '+plus(p.change):plus(p.change)+' 分'
+      const score=points?p.roundScore+' 分 · 战绩 '+plus(p.change):plus(p.change)+' 分'
       text(score,w-13,y+21,points?13:15,p.won?green:muted,800,'right',points?116:90)
       y+=48
     }

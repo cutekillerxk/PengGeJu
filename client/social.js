@@ -231,7 +231,9 @@ export function header(ui,s,a,h){
   }else if(reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
     box(36,y-16,edge-36,32,15,reminder.sent?'#c1f3dc':'#ffe17b',null)
     ui.avatar(reminder.avatar,52,y,24)
-    text(reminder.sent?'已提醒 '+reminder.name:reminder.name+' 提醒你',70,y,13,ink,800,'left',edge-78)
+    const copy=reminder.race?(reminder.sent?'已催 '+reminder.name:reminder.name+' 催牌啦'):
+      reminder.sent?'已提醒 '+reminder.name:reminder.name+' 提醒你'
+    text(copy,70,y,13,ink,800,'left',edge-78)
   }else{
     text(title,40,y,Math.min(17,Math.floor(titleWidth/chars)),ink,900,'left',titleWidth)
     if(showHand)text('第 '+g.handNumber+' 局',edge,y,12,muted,600,'right')

@@ -36,9 +36,10 @@ export function roundStrip(ui,s,a,y,w){
   const {winners,recipients,seated,change,total}=roundSummary(room,session.id)
   const many=winners.length>1,first=winners[0]
   const cy=y+25,cell=Math.min(118,Math.floor(w*.225)),split=w-2*cell-10
+  const race=(typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&room.gameId==='tianji'
   const multiPot=!!room.game.winners&&many
   const title=many?winners.length+(multiPot?' 人分池':' 人获胜'):
-    first?first.name:room.game.voided?'本局不计分':'无人获胜'
+    first?first.name:room.game.voided?'本局不计分':race?'本局平手':'无人获胜'
   const cheer=recipients.length&&!room.settling&&!s.offline&&!s.quiet&&ui.allowReact&&a.cheer
   // A shared win gets a table-wide cheer. Never silently choose the first
   // person in a team or tie as a recipient.
@@ -70,8 +71,8 @@ export function roundStrip(ui,s,a,y,w){
     return y+roundHeight
   }
   line([split+cell,cy-12,split+cell,cy+12],'#15193327',1.3)
-  points(ui,seated?'本局得分':'本局观战',change,split+cell*.5,cy,cell)
-  points(ui,'本桌累计',total,split+cell*1.5,cy,cell)
+  points(ui,seated?race?'本局胜场':'本局得分':'本局观战',change,split+cell*.5,cy,cell)
+  points(ui,race?'本桌胜场':'本桌累计',total,split+cell*1.5,cy,cell)
   hit('查看本桌累计',split,y,cell*2,50,()=>a.open('scores'))
   return y+roundHeight
 }

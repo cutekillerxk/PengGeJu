@@ -1,5 +1,5 @@
 import {examples} from '../server/bots/sketch.js'
-import {laneLabel} from '../server/games/tianji-rules.js'
+import {laneLabel,laneValues} from '../server/games/tianji-rules.js'
 import {$,start} from '../client/screen/board.js'
 
 // Entirely fictional and self-contained. This entry point does not import
@@ -36,20 +36,26 @@ const raceHands=[
   [['Kc'],['8h','4d'],['2d','2s','4s']],
   [['Js'],['Ac','7c'],['Ad','Td','3d']],
 ]
-function raceFrame(room,step){
-  const revealed=Math.min(step,3),ended=step===4,now=Date.now()
+function raceFrame(room,step,opened=0,started=Date.now()){
+  const ended=step===4,now=Date.now(),scored=opened===room.players.length
+  const revealed=ended?3:Math.max(0,step-(scored?0:1))
+  const phase=ended?'ended':!step?'arrange':scored?'scored':'show'
   const players=room.players.map((p,i)=>{
-    const lanes=raceHands[i].slice(0,revealed).map((cards,j)=>({
-      cards,label:laneLabel(j,cards),won:i===[1,0,0][j],
+    const visible=phase==='show'&&(i+step)%room.players.length<opened?step:revealed
+    const lanes=raceHands[i].slice(0,visible).map((cards,j)=>({
+      cards,label:laneLabel(j,cards),won:j<revealed&&i===[1,0,0][j],
     }))
-    return {...p,done:step>0||i!==1,lanes,points:lanes.filter(l=>l.won).length}
+    const points=lanes.reduce((n,l,j)=>n+(l.won?laneValues[j]:0),0)
+    return {...p,done:step>0||i!==1,lanes,points}
   })
-  const game={...room.game,phase:ended?'ended':step?'show':'arrange',revealed,players,seq:step+1,
-    clockMs:step?4000:45000,deadline:ended?null:now+(step?4000:17000),winnerIds:ended?['0']:[]}
+  const clockMs=step?scored?850:10000:45000
+  const game={...room.game,phase,revealed,laneValues,players,seq:step+1,
+    clockMs,deadline:ended?null:scored?now+clockMs:started+(step?clockMs:17000),winnerIds:ended?['0']:[]}
   cheer.hidden=ended||step===0
   const festival=ended?{...room.festival,phase:'awards',completed:room.festival.round}:room.festival
   render({now,room:{...room,game,festival,partyCount:ended?room.partyCount+1:room.partyCount}})
-  if(!ended)example=setTimeout(()=>raceFrame(room,step+1),step?4000:5000)
+  if(phase==='show')example=setTimeout(()=>raceFrame(room,step,opened+1,started),[720,430,310,690][opened])
+  else if(!ended)example=setTimeout(()=>raceFrame(room,step+1),step?clockMs:2800)
 }
 const plan=['sync','spy','fuse','ddz','poker']
 const ranking=[29,27,25,25,18,16,11,8].map((points,i)=>({

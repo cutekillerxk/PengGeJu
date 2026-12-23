@@ -12,8 +12,17 @@ export function feedback(previous,g,me){
     const winners=g.winnerIds||g.winners?.map(v=>v.id)||[]
     return {sound:mine?(winners.includes(me)?'won':'finish'):null,winners}
   }
-  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.revealed!=null&&['arrange','show'].includes(g.phase)){
-    if(g.phase==='show')return old&&g.revealed!==old.revealed?{sound:'flip'}:null
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.revealed!=null&&['arrange','show','scored'].includes(g.phase)){
+    if(g.phase==='scored'){
+      if(!old||old.phase==='scored')return null
+      const winners=g.players.filter(p=>p.lanes[g.revealed-1]?.won).map(p=>p.id)
+      return {sound:winners.includes(me)?'coin':'flip',winners}
+    }
+    if(g.phase==='show'){
+      if(!old||old.phase!=='show')return null
+      const actor=g.players.find(p=>p.lanes.length>old.players.find(v=>v.id===p.id)?.lanes?.length)?.id
+      return actor?{actor,sound:'flip'}:null
+    }
     if(!old)return {sound:'reveal',deal:true}
     const actor=g.players.find(p=>p.done&&!old.players.find(v=>v.id===p.id)?.done)?.id
     return actor?{actor,ready:true,sound:actor===me?'ready':null}:null
@@ -59,6 +68,8 @@ export function feedback(previous,g,me){
 
 export function owesAction(g,id){
   if(!g||!id)return false
+  if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.phase==='show'&&g.revealed!=null)
+    return g.players.find(p=>p.id===id)?.lanes?.length===g.revealed
   if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.phase==='arrange')
     return !!g.players.find(p=>p.id===id&&!p.done)
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&['draw','choose'].includes(g.phase))

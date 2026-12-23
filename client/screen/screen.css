@@ -318,10 +318,11 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 .cup-name{font-size:1rem;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .cup-info canvas{width:9.4rem;height:2.3rem}
 
-/* Six backs while arranging, one simultaneous reveal at a time, then
-   the complete three-lane result. All three views fit an eight-seat TV. */
+/* Public race board. A face is only rendered after its owner opens it. */
 .race-start{display:flex;align-items:center;gap:1.3rem}
-.race-slot{display:grid;gap:1.25rem;padding-inline:.65rem}
+.race-slot{display:grid;gap:.35rem;padding-inline:.65rem}
+.race-slot .cards{margin-bottom:.92rem}
+.race-value{font-size:1.42rem;color:var(--gold);font-weight:900}
 .race-slot .blank{width:5rem;height:7rem;border:.17rem solid var(--paper);color:var(--paper);
   box-shadow:0 .24rem #121739,inset 0 0 0 .2rem #494b92,inset 0 0 0 .28rem #a19ce6;
   background:repeating-linear-gradient(45deg,#635ec3 0 .48rem,#736bca .48rem .96rem)}
@@ -335,12 +336,37 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 .race-pair:not(.best),.race-line:not(:first-child){background:#0c374793}
 .race-pair .name,.race-label{font-size:1.15rem}
 .race-label{white-space:nowrap}
-.race-pair .cards{gap:.2rem}
+.race-pair .cards{gap:.2rem;perspective:35rem}
 .race-pair .card{width:3.35rem;height:4.6rem;padding:.16rem .25rem;border-width:.11rem;border-radius:.42rem;
-  box-shadow:0 .15rem #c6cec8,0 .26rem var(--night)}
+  box-shadow:0 .15rem #c6cec8,0 .26rem var(--night);animation:none}
+.race-pair .blank{color:#fff1ba;border:.12rem solid #edeafd;background:repeating-linear-gradient(45deg,#635ec3 0 .48rem,#736bca .48rem .96rem);
+  box-shadow:0 .22rem #121739,inset 0 0 0 .15rem #494b92,inset 0 0 0 .2rem #a19ce6;font-size:1.52rem}
+.race-pair.pending .race-label{color:#c3cdff}
+.race-pair.flipping .card{position:relative;transform-style:preserve-3d;
+  animation-name:race-flip;animation-duration:.47s;animation-fill-mode:backwards;animation-timing-function:ease-out}
+.race-pair.flipping .card::before{content:'✦';position:absolute;inset:0;display:grid;place-items:center;backface-visibility:hidden;
+  transform:rotateY(180deg);border-radius:.36rem;font-size:1.5rem;color:#fff1ba;background:#635ec3}
+.race-pair.flipping .race-label{animation:race-label .14s calc(var(--elapsed, 0ms) + 180ms) backwards}
+@keyframes race-label{from{opacity:0;transform:scale(.7)}}
+@keyframes race-flip{
+  0%{transform:rotateY(-180deg)}
+  38%{transform:translateY(-.72rem) rotateY(-90deg) scale(1.22)}
+  72%{transform:translateY(-.24rem) rotateY(12deg) scale(1.12)}
+  100%{transform:rotateY(0)}
+}
+.race-pair.scoring{animation:race-score .55s ease-out}
+.race-pair.scoring .race-plus{animation:race-stamp .38s .18s backwards}
+@keyframes race-score{40%{box-shadow:0 0 0 .18rem #fff5ce,0 0 1.8rem .4rem #ffe462aa}}
+@keyframes race-stamp{0%{transform:scale(1.85) rotate(-14deg);opacity:0}68%{transform:scale(.88) rotate(4deg)}}
 .race-pair .pip{font-size:1.54rem}
 .race-pair .suit{font-size:2.31rem}
-.race-plus{display:block;color:#15523c;font-size:1.32rem}
+.race-plus{display:block;width:fit-content;margin:auto;color:#15523c;font-size:1.32rem}
+.duel .race-pair{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:9.7rem 4.2rem;padding:.44rem .65rem}
+.duel .race-pair .cards{grid-area:1/1/2/-1;gap:.38rem}
+.duel .race-pair .card{width:5.56rem;height:7.65rem;border-radius:.76rem;padding:.34rem .47rem}
+.duel .race-pair .pip{font-size:2.3rem}
+.duel .race-pair .suit,.duel .race-pair .blank{font-size:3.8rem}
+.duel .race-pair .name,.duel .race-pair .race-label,.duel .race-plus{font-size:1.56rem}
 .race-open.compact{gap:.37rem .75rem}
 .compact .race-pair{padding-block:.36rem .52rem}
 .compact .race-pair .card{height:3.05rem;flex-direction:row;align-items:center;justify-content:center;gap:.12rem;padding:0}
@@ -353,6 +379,7 @@ footer{min-height:4.8rem;color:#edeaff;font-size:1.15rem}
 .race-pip{background:var(--paper);padding:.02rem .36rem;border-radius:.23rem;font:900 1.23rem/1.24 Arial,sans-serif}
 .race-pip:not(.red){color:var(--night)}
 .race-total{font-size:1.46rem;color:var(--gold)}
+.race-heading{white-space:nowrap;font-size:1.06rem}
 .race-grid.compact{gap:.14rem}
 .compact .race-line{padding-block:.03rem;font-size:1rem}
 .compact .race-result{padding:.1rem}

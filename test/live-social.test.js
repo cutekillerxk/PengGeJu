@@ -65,6 +65,33 @@ test('提醒不参与游戏和战报，忽略伪造参数，严格限制等待�
   assert.throws(()=>remind(0,29999,{decision:0}),/已更新/)
 })
 
+test('每道只能从开过的真人催未开的真人，不能替人翻牌、重复催促或发给旁观者',()=>{
+  const {room,game,players,phones,screen,remind}=table('tianji','show')
+  Object.assign(game,{deadline:10000,clockMs:10000,turnId:undefined,revealed:0})
+  for(const p of game.players)p.lanes=[]
+  const call=(from,to,at=1500)=>remind(from,at,{targetId:'p'+to})
+  assert.throws(()=>call(1,0))
+  game.players[1].lanes.push({})
+  for(const args of [[1,0,1099],[1,0,9000],[1,1],[1,3],[3,0]])assert.throws(()=>call(...args))
+  players[0].bot=true
+  assert.throws(()=>call(1,0))
+  players[0].bot=false
+  const before=structuredClone(game)
+  call(1,0)
+  assert.throws(()=>call(1,2))
+  assert.deepEqual(game,before)
+  assert.deepEqual(phones.map(q=>q.length),[1,1,0,0])
+  assert.deepEqual(screen,[])
+  game.players[2].lanes.push({})
+  assert.throws(()=>call(2,0))
+  game.players[0].lanes.push({})
+  game.revealed++
+  room.decision++
+  game.players[1].lanes.push({})
+  call(1,0)
+  assert.equal(phones[0][1].decision,1)
+})
+
 test('断线、机器人、弃牌和淘汰均不能催促，拆弹连用技能仍视为同一回合',()=>{
   for(const change of [
     t=>{t.players[0].client=null},t=>{t.players[1].client.readyState=2},

@@ -78,7 +78,9 @@ test('静态试玩保留同一套游戏服务和计分逻辑，包里无登录�
 
 function decide(gameId,g,id) {
   if(gameId==='tianji'){
-    if(g.phase==='arrange'&&!g.players.find(p=>p.id===id).done)return {type:'lock',cards:g.mine}
+    const me=g.players.find(p=>p.id===id)
+    if(g.phase==='arrange'&&!me.done)return {type:'lock',cards:g.mine}
+    if(g.phase==='show'&&me.lanes.length===g.revealed)return {type:'open',lane:g.revealed}
     return
   }
   if(gameId==='sketch'){

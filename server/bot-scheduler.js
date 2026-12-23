@@ -9,12 +9,23 @@ export function planBots(room, now) {
   const { game, gameId } = room
   room.botJobs = []
   if (game.phase === 'ended' || !games.get(gameId).practiceSize) return
-  if (gameId === 'sync' || gameId === 'tianji') {
+  if (gameId === 'tianji') {
+    // Schedule once per shared window, including after a restored game.
+    // A full table of bots should take no longer than a single opponent.
+    for (const p of game.players) {
+      if (!p.bot) continue
+      const delay = game.phase === 'arrange' && !p.done ? randomInt(810,1500) :
+        game.phase === 'show' && p.lanes.length === game.revealed ? randomInt(540,1350) : 0
+      if (delay) room.botJobs.push({id:p.id,at:now+delay})
+    }
+    room.botJobs.sort((a,b) => a.at - b.at)
+    return
+  }
+  if (gameId === 'sync') {
     const pending=game.players.filter(p=>p.bot&&!p.done)
     if(pending.length){
       const {id}=pending[randomInt(pending.length)]
-      const delay=gameId==='tianji'?randomInt(810,1500):
-        game.phase==='result'?randomInt(240,440):randomInt(300,650)
+      const delay=game.phase==='result'?randomInt(240,440):randomInt(300,650)
       room.botJobs.push({id,at:now+delay})
     }
     return
