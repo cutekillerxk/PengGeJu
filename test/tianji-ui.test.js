@@ -2,10 +2,25 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {create,view,act,tick} from '../server/games/tianji.js'
 import {painter} from '../client/draw.js'
-import {tianji} from '../client/tianji.js'
+import {tianji,finalLaneHint,finishTitle} from '../client/tianji.js'
 import {turnClock} from '../client/turn-clock.js'
 import {receiveNudge} from '../client/live-interaction.js'
 import {feedback} from '../client/feedback.js'
+
+test('后道提示只用已得分，平局、追平、后道逆转与三道全胜分开判定',()=>{
+  const seat=(id,points,a,b,c)=>({id,name:id,points,lanes:[a,b,c].map(won=>({won}))})
+  const a=seat('a',3,1,1,0),b=seat('b',0,0,0,0)
+  const g={players:[a,b],laneValues:[1,2,3]}
+  assert.match(finalLaneHint(g,b),/追平/)
+  assert.match(finalLaneHint(g,a),/守住/)
+  b.points=3;b.lanes[2].won=true
+  assert.equal(finishTitle(g,[],'b'),'后道追平')
+  a.points=2;a.lanes[0].won=false
+  assert.match(finishTitle(g,[b],'b'),/逆转/)
+  a.points=6;a.lanes.forEach(l=>l.won=true)
+  assert.match(finishTitle(g,[a],'a'),/三道全胜/)
+  assert.equal(finishTitle({players:[seat('a',0),seat('b',0)],laneValues:[1,2,3]},[],'a'),'平局')
+})
 
 const noop=()=>{}
 const hand=['Ah','Td','Js','3d','4d','5d']

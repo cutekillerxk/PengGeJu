@@ -75,7 +75,8 @@ export function updateMotion(ui,old,g,now,skip){
   // while another card is in flight. Keep that original clock running.
   if(g.board){
     if(old.board?.length===g.board.length&&(g.phase!=='ended'||old.phase==='ended')&&
-      !g.players.some((p,i)=>p.shownCard!==old.players[i]?.shownCard||p.folded!==old.players[i]?.folded))return
+      !g.players.some((p,i)=>p.shownCard!==old.players[i]?.shownCard||!!p.tabled!==!!old.players[i]?.tabled||
+        p.folded!==old.players[i]?.folded))return
   }else{
     if(old.seq===g.seq&&old.decision===g.decision)return
     if(g.redeals!=null&&g.phase==='bid')return

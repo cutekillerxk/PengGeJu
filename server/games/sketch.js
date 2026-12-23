@@ -3,8 +3,10 @@ import {requireValid} from '../room-protocol.js'
 import {canAppend,undoInk} from './sketch-ink.js'
 import {normalizeGuess,prompts} from './sketch-words.js'
 import {examples} from '../bots/sketch.js'
+import {hints,badges,hintMs} from './sketch-signals.js'
 
 const retryAfter=new WeakMap()
+const featuredInk=new WeakMap()
 const budgets={choose:12000,draw:60000,result:8000}
 const demoPool=prompts.filter(({word})=>examples[word])
 
@@ -15,6 +17,8 @@ function phase(g,next,now){
     p.done=next==='choose'?p.id!==g.turnId:next==='draw'?!!p.bot:next==='ended'||!!p.bot
     if(next==='choose'){
       p.solved=false
+      p.order=0
+      p.badge=null
       p.gain=0
       p.passed=false
     }
@@ -27,7 +31,8 @@ function prepare(g,now){
   const choices=[]
   while(choices.length<3)choices.push(pool.splice(randomInt(pool.length),1)[0])
   g.used.push(...choices.map(q=>q.word))
-  Object.assign(g,{choices,turnId:artist.id,category:'',length:0,word:'',ink:'',rev:0,lastChunk:''})
+  Object.assign(g,{choices,turnId:artist.id,category:'',length:0,word:'',ink:'',rev:0,lastChunk:'',
+    hint:null,badges:badges.map(()=>0)})
   phase(g,'choose',now)
 }
 
@@ -95,7 +100,8 @@ function guess(g,p,action,now){
       retryAfter.set(p,now+750)
       requireValid(false,'还没猜中，换个答案试试')
     }
-    p.gain=g.players.some(q=>q.solved)?2:3
+    p.order=1+g.players.filter(q=>q.solved).length
+    p.gain=p.order===1?3:2
     p.score+=p.gain
     p.solved=true
     p.hits++
@@ -104,6 +110,28 @@ function guess(g,p,action,now){
   }
   p.done=true
   if(g.players.every(q=>q.id===g.turnId||q.done))advance(g,now)
+}
+
+function signal(g,p,index,now){
+  requireValid(!g.solo&&p.id===g.turnId&&g.ink&&Number.isInteger(index)&&hints[index],'请画手落笔后选择提示')
+  requireValid(!g.hint||now>=g.hint.until,'上一条提示还在展示中')
+  g.hint={index,until:now+hintMs}
+}
+
+function rate(g,p,index){
+  requireValid(g.ink&&!g.solo&&p.id!==g.turnId&&!p.bot&&!p.done&&p.badge==null,'每题只能给其他画手评一次')
+  requireValid(Number.isInteger(index)&&badges[index],'请选择作品徽章')
+  p.badge=index
+  // A restored room may have started this round before badges existed.
+  g.badges??=badges.map(()=>0)
+  g.badges[index]++
+  const votes=g.badges.reduce((sum,n)=>sum+n,0)
+  // Keep just one public, already revealed sheet in this match. The recap
+  // records only its round, artist and commendations. No word or strokes.
+  if(!g.featured||votes>g.featured.votes){
+    g.featured={round:g.round,artist:g.turnId,votes,badges:[...g.badges]}
+    featuredInk.set(g,g.ink)
+  }
 }
 
 export function act(g,id,action,now=Date.now()){
@@ -115,8 +143,11 @@ export function act(g,id,action,now=Date.now()){
     requireValid(p.id===g.turnId&&type==='choose'&&Number.isInteger(index)&&index>=0&&index<3,'请画手选择一个词')
     choose(g,index,now)
   }else if(g.phase==='draw'){
-    if(p.id===g.turnId)paint(g,action,now)
+    if(action.type==='hint')signal(g,p,action.index,now)
+    else if(p.id===g.turnId)paint(g,action,now)
     else guess(g,p,action,now)
+  }else if(action.type==='badge'){
+    rate(g,p,action.index)
   }else{
     requireValid(action.type==='result'&&!p.done,'已确认，请等待大家')
     p.done=true
@@ -133,9 +164,15 @@ export function tick(g,now=Date.now()){
 export function view(g,id){
   const {round,total,phase,turnId,deadline,category,length,word,ink,rev,solo,voided}=g
   const mine=id===turnId
+  const me=g.players.find(p=>p.id===id)
+  const show=phase==='result'||phase==='ended'
   return {round,total,phase,turnId,deadline,category,length,ink,rev,solo,voided,
-    players:g.players.map(({id,name,avatar,bot,done,score,hits,solved,gain,passed})=>
-      ({id,name,avatar,bot,done,score,hits,solved,gain,passed})),
+    players:g.players.map(({id,name,avatar,bot,done,score,hits,solved,gain,passed,order})=>
+      ({id,name,avatar,bot,done,score,hits,solved,gain,passed,...(show&&order?{order}:{})})),
+    ...(phase==='draw'&&g.hint?{hint:{...g.hint}}:{}),
+    ...(phase==='result'&&ink&&!solo?{badges:g.badges?.slice()??badges.map(()=>0),myBadge:me?.badge??null}:{}),
+    ...(phase==='ended'&&g.featured&&me?{featured:{...g.featured,badges:[...g.featured.badges],
+      ink:featuredInk.get(g)??(g.round===g.featured.round?ink:'')}}:{}),
     winnerIds:[...g.winnerIds],
     ...(mine&&phase==='choose'?{choices:g.choices.map(({category,word})=>({category,word}))}:{}),
     ...(mine&&phase==='draw'||phase==='result'||phase==='ended'?{word}:{})}

@@ -451,6 +451,22 @@ function laneSeat(ui,p,me,index,worth,x,y,w,h,t,award,a){
   }
 }
 
+// Use settled lane scores only. A face-down card never affects the hint.
+export function finalLaneHint(g,me){
+  const lead=Math.max(...g.players.map(p=>p.points))-me.points
+  if(!lead)return me.points?'守住领先 · 后道 3 分':'决胜后道 · 3 分'
+  return lead===g.laneValues[2]?'赢下后道有望追平':'后道 3 分有望反超'
+}
+export function finishTitle(g,winners,id){
+  const before=p=>p.points-(p.lanes[2]?.won?g.laneValues[2]:0)
+  const high=Math.max(...g.players.map(before))
+  if(!winners.length)return g.players.some(p=>before(p)<high)?'后道追平':'平局'
+  if(winners.length>1)return winners.some(p=>before(p)<high)?'逆袭并列第一':'并列获胜'
+  const p=winners[0]
+  const result=p.lanes.every(l=>l.won)?'三道全胜':before(p)<high?'后道逆转':''
+  return result?(p.id===id?'你':shortName(p.name,60))+' · '+result:p.id===id?'你赢了':'胜者 · '+p.name
+}
+
 function openLane(ui,g,id,act,a,state,room){
   const {width:w,height:H,box,text}=ui
   const scored=g.phase==='scored'
@@ -522,7 +538,7 @@ function openLane(ui,g,id,act,a,state,room){
       for(const side of [-1,1])burst(ui,mid+side*w*.36,cy,27,t,'#eb7737')
     }
   }else if(!own){
-    ui.actionClock?.(5,end,w-10,clock,{label:ui.raceReminder?'朋友催你开牌啦':'点「开！」亮出本道'})
+    ui.actionClock?.(5,end,w-10,clock,{label:ui.raceReminder?'朋友催你开牌啦':index===2?finalLaneHint(g,me):'点「开！」亮出本道'})
     const submitted=now-view.sentAt<1800
     openButton(ui,y,bh,!submitted&&ui.now<g.deadline,()=>{
       if(Date.now()-view.sentAt<1800)return
@@ -575,7 +591,7 @@ function results(ui,g,id,a){
   const widths=[available*.225,available*.33,available*.445]
   const people=[...g.players].sort((a,b)=>b.points-a.points)
   const winners=people.filter(p=>g.winnerIds?.includes(p.id))
-  const title=!winners.length?'平局':winners.length===1?(winners[0].id===id?'你赢了':'胜者 · '+winners[0].name):'并列获胜'
+  const title=finishTitle(g,winners,id)
   field(ui,h)
   banner(ui,9,top-36,title,'已完赛',1)
   text('玩家',13+seat/2,top-14,12,white,700,'center')

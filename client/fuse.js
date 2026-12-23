@@ -1,7 +1,7 @@
 import {ink,white,muted,yellow} from './draw.js'
 import {alarmScene,drawAlarm,finale} from './fx-fuse.js'
 import {fuseFrame} from './fuse-physical.js'
-import {grab,carriedPose} from './hand-drag.js'
+import {grab,carriedPose,pullDeck} from './hand-drag.js'
 import {selectionLift,paintCard} from './physical.js'
 
 const purple='#393064',mint='#8aebcc',coral='#ff9180'
@@ -209,7 +209,7 @@ function flights(ui,frame){
   },(w,h)=>deck(ui,0,0,h,w,true))
 }
 
-function desk(ui,g,y,h,frame,draw){
+function desk(ui,g,y,h,frame,draw,placing){
   const {width:w,ctx,text,line,box,icon,hit,path}=ui
   const scene=frame.alarm&&alarmScene(ui,g)
   const alarm=scene&&!(scene.kind==='out'&&scene.age>435)
@@ -235,12 +235,9 @@ function desk(ui,g,y,h,frame,draw){
   const msg=g.lastEvent?.type==='deal'?'同色为搭档 · 角标为手牌数':g.message
   text(msg,w/2,y+(compact?14:18),compact?12:14,alarm?'#ffdbb9':white,800,'center',w-23)
   deck(ui,cx,cy,cardH)
-  if(draw){
-    const ww=Math.max(62,cardH*.83)
-    hit('抽牌堆',cx-ww/2,cy-cardH*.55,ww,cardH*1.1,draw)
-  }
+
   const ty=y+h-(compact?11:15)
-  text('牌堆 '+frame.deck+' 张',cx,ty,compact?11:13,white,800,'center')
+  text((draw?'下拉抽牌 · ':'牌堆 ')+frame.deck+' 张',cx,ty,compact?11:13,white,800,'center')
   const peek=frame.peek
   if(peek.length && g.phase==='play'){
     const width=Math.min(w*.41,158),rh=Math.min(40,(h-41)/3)
@@ -255,7 +252,10 @@ function desk(ui,g,y,h,frame,draw){
     const event=g.lastEvent?.type
     const shown=cards[event]?event:event==='route'?'kit':null
     const bw=cardH*.705
-    if(alarm){
+    if(placing){
+      ui.dot(right,cy,cardH*.4,'#18364b',mint,2)
+      icon('check',right,cy,cardH*.46,mint)
+    }else if(alarm){
       ctx.save()
       ctx.beginPath()
       ctx.rect(w*.5,y+(compact?22:30),w*.47,h-(compact?41:58))
@@ -351,6 +351,47 @@ function reason(g,k){
   if(k==='gift'&&g.hand.length<2)return '还需要一张要送出的牌'
 }
 
+const routeSlots=['front','middle','back']
+const routeNames=['牌顶','中间','牌底']
+
+// Only the player returning a bomb has these private drop targets. Do not
+// send pointer coordinates, highlights or a tentative position to the room.
+function placeBomb(ui,c,y,h,use,refresh){
+  const home=ui.slots.get('pile'),w=ui.width
+  const cw=(w-29)/3
+  const move=(px,py)=>{
+    if(!c.placing)return
+    const index=py>=y-7&&py<=y+h+6?routeSlots.findIndex((_,i)=>{
+      const left=3+i*(cw+10)
+      return px>=left&&px<=left+cw
+    }):-1
+    if(index>=0&&index!==c.placing.index)ui.sound?.('slide')
+    c.placing={x:clamp(px,30,w-30),y:clamp(py-40,67,y-81),index}
+    refresh()
+  }
+  const cancel=()=>{c.placing=null;refresh()}
+  const size=clamp(home.h,54,w*.36)
+  ui.drag?.('拖动炸弹放回',home.x-size/2,home.y-size/2,size,size,{
+    silent:true,
+    start(px,py){c.placing={};ui.sound?.('lift');move(px,py)},
+    move,cancel,
+    end(px,py){
+      move(px,py)
+      const slot=routeSlots[c.placing?.index]
+      cancel()
+      if(slot)use('route',{slot})
+    }
+  })
+  if(!c.placing)return
+  const {x,y:cy,index}=c.placing
+  if(index>=0){
+    ui.box(1+index*(cw+10),y-3,cw+4,h+6,13,null,purple,3)
+  }
+  ui.slots.set('bombPull',{x,y:cy,w:43,h:57})
+  ui.dot(x,cy,28,purple,mint,2)
+  glyph(ui,'alarm',x,cy,42)
+}
+
 function controls(ui,g,id,y,h,c,set,use,drawn){
   const {width:w,text,button}=ui
   const mine=actor(g)===id,alive=seat(g,id).alive
@@ -369,8 +410,8 @@ function controls(ui,g,id,y,h,c,set,use,drawn){
       {disabled:!g.canRescue,size})
   }else if(g.phase==='route'){
     const cw=(w-29)/3
-    for(const [i,slot] of ['front','middle','back'].entries()){
-      button(['牌顶','中间','牌底'][i],3+i*(cw+10),y,cw,h,()=>use('route',{slot}),[coral,white,mint][i],{size})
+    for(const [i,slot] of routeSlots.entries()){
+      button(routeNames[i],3+i*(cw+10),y,cw,h,()=>use('route',{slot}),[coral,white,mint][i],{size})
     }
   }else if(c.tool){
     const left=Math.floor(w*.29)
@@ -434,8 +475,9 @@ export function fuse(ui,g,id,act,local,refresh,a){
   const room=height-head-crew-bar-buttonH-partnerH-3*gap-6-reserve
   const handH=rows===2?clamp(room-108,tiny?86:92,small?102:144):(dense?clamp(room-103,54,63):small?63:clamp(height*.122,78,111))
   const tableH=clamp(room-handH,tiny?84:103,302)
-  const tip=mine&&g.phase==='route'?'放回位置仅你可见':
-    mine&&g.phase==='rescue'?g.canRescue?'消耗一张拆弹牌救搭档':'没有拆弹牌，无法救援':
+  const tip=c.placing?.index>=0?'松手放到'+routeNames[c.placing.index]:
+    mine&&g.phase==='route'?'拖炸弹到下方或点选 · 位置保密':
+    mine&&g.phase==='rescue'?g.canRescue?'上拖拆弹牌救搭档':'没有拆弹牌，无法救援':
     c.tool==='gift'?'再选一张牌送给搭档':c.tool?cards[c.tool][2]:
     !me?.alive?ui.offline?'已出局 · 为搭档加油':'已出局 · 可给搭档发信号':
     dealing?'发牌中 · 已收到 '+frame.count(me)+' 张':active?
@@ -449,7 +491,9 @@ export function fuse(ui,g,id,act,local,refresh,a){
   header(ui,g,id,0,head,clock,dense&&tip,cover)
   roster(ui,g,id,a,head,crew,vertical,frame)
   let y=head+crew+gap
-  desk(ui,g,y,tableH,frame,active&&!dealing&&!c.tool?()=>use('draw'):null)
+  const draw=active&&!dealing&&!c.tool?()=>use('draw'):null
+  desk(ui,g,y,tableH,frame,draw,c.placing)
+  const pull=draw&&pullDeck(ui,c,'抽牌堆',ui.slots.get('stock'),draw,refresh)
   y+=tableH+gap
   if(!me){
     text('观战中 · 手牌与队内情报不可见',w/2,y+26,14,muted,700,'center')
@@ -500,7 +544,9 @@ export function fuse(ui,g,id,act,local,refresh,a){
     }
     const label='手牌 '+face(k),tap=()=>pick(k)
     hit(label,x-2,cy-2,at.w+5,at.h+5,tap)
-    if(active&&c.tool!=='gift'&&!reason(g,k)){
+    if(k==='kit'&&mine&&g.phase==='rescue'&&g.canRescue){
+      grab(ui,c,k,at,{label,tap,refresh,verb:'救搭档',release(){use('rescue');return true}})
+    }else if(active&&c.tool!=='gift'&&!reason(g,k)){
       const direct=k!=='gift'
       grab(ui,c,k,at,{label,tap,refresh,verb:direct?'使用':'选牌',release(){
         if(direct)use(k)
@@ -518,5 +564,7 @@ export function fuse(ui,g,id,act,local,refresh,a){
   if(!dealing)controls(ui,g,id,y,buttonH,c,set,use,frame.drawn)
   flights(ui,frame)
   raised?.()
+  if(pull)paintCard(ui,pull,(width,height)=>deck(ui,0,0,height,width,true))
+  if(mine&&g.phase==='route')placeBomb(ui,c,y,buttonH,use,refresh)
   return y+buttonH+6
 }

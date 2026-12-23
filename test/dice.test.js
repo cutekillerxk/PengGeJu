@@ -3,12 +3,105 @@ import assert from 'node:assert/strict'
 import {act, create, tick, view} from '../server/games/dice.js'
 import {diceTotal, minimum} from '../server/games/dice-rules.js'
 import {diceAction, probability} from '../server/bots/dice.js'
+import {applyAction,advance} from '../server/room-turns.js'
+import {planBots,runBots} from '../server/bot-scheduler.js'
 
 const start = n => create(Array.from({length:n}, (_,i) => ({
   id:'seat'+i, name:'玩家'+i, avatar:i, bot:i>0, uid:'secret'
 })), {}, 0)
 const call = (g,count,face) => act(g,g.turnId,{type:'bid',round:g.round,count,face},g.deadline-1000)
-const challenge = g => act(g,g.turnId,{type:'challenge',round:g.round},g.deadline-1000)
+const challenge = g => {
+  act(g,g.turnId,{type:'challenge',round:g.round},g.deadline-1000)
+  for (const p of g.players) if (!p.opened) act(g,p.id,{type:'open',round:g.round},g.deadline-6200)
+}
+
+test('逐盅计数只用明骰，未齐不判胜负，旁观、重复、跨轮或超时都不能开',()=>{
+  const g=start(4)
+  for(const p of g.players)p.dice=[1,3,5,5,2]
+  call(g,5,5)
+  const first=g.turnId
+  act(g,first,{type:'challenge',round:1},20000)
+  const [a,b,c]=g.players.filter(p=>p.id!==first)
+  const open={type:'open',round:1}
+  const check=n=>{
+    for(const id of ['guest',a.id,first]){
+      const v=view(g,id)
+      assert.equal(v.phase,'uncup')
+      assert.equal(v.challengerId,first)
+      assert.equal(v.turnId,null)
+      assert.equal(v.deadline,27000)
+      assert.equal(v.openCount,3*n)
+      assert.equal(v.players.filter(p=>p.dice).length,n)
+      assert.ok(v.players.every(p=>!!p.dice===p.opened&&p.points===0))
+      assert.ok(!v.mine&&!v.result)
+    }
+  }
+  check(1)
+  act(g,c.id,open,20001)
+  check(2)
+  const copy=structuredClone(g)
+  for(const [id,action,now] of [['guest',open,20002],[c.id,open,20002],[a.id,{...open,round:2},20002],
+    [a.id,{...open,type:'challenge'},20002],[a.id,open,g.deadline]]){
+    assert.throws(()=>act(g,id,action,now))
+    assert.deepEqual(g,copy)
+  }
+  act(g,a.id,open,20003)
+  check(3)
+  act(g,b.id,open,20004)
+  assert.equal(g.phase,'show')
+  assert.equal(g.result.actual,12)
+  assert.ok(g.deadline<=21004)
+  assert.equal(tick(g,g.deadline),true)
+  assert.equal(g.round,2)
+  assert.ok(!g.players.some(p=>p.opened))
+})
+
+test('单人陪练七个机器人并行开盅，断点恢复保留明骰和原截止时间',()=>{
+  const g=start(8),now=100
+  const room={gameId:'dice',game:g,players:g.players.map(p=>({...p,client:!p.bot})),
+    seats:new Set(g.players.map(p=>p.id)),decision:1}
+  g.turnId=g.players.at(-1).id
+  applyAction(room,g.turnId,{type:'bid',round:1,count:9,face:5},now)
+  applyAction(room,g.turnId,{type:'challenge',round:1},now+1)
+  assert.equal(room.botJobs.length,7)
+  const deadline=g.deadline, decision=room.decision
+  const first=room.botJobs[0].id
+  applyAction(room,first,diceAction(view(g,first),first),now+5)
+  assert.equal(room.decision,decision)
+  assert.equal(g.deadline,deadline)
+  const restore=structuredClone(room)
+  planBots(restore,now+10)
+  assert.equal(restore.botJobs.length,6)
+  assert.ok(!restore.botJobs.some(p=>p.id===first))
+  assert.ok(runBots(restore,now+1100,applyAction))
+  assert.equal(restore.game.phase,'show')
+  assert.equal(restore.decision,decision+1)
+  assert.ok(advance(restore,restore.game.deadline))
+  assert.equal(restore.game.phase,'bid')
+  assert.equal(restore.timeoutDecision,null)
+})
+
+test('兼容旧版叫点和已结算快照，不泄露旧骰也不重复扣分',()=>{
+  const legacy=g=>{
+    delete g.challengerId
+    delete g.openCount
+    for(const p of g.players)delete p.opened
+  }
+  const g=start(3)
+  call(g,4,2)
+  legacy(g)
+  act(g,g.turnId,{type:'challenge',round:1},20000)
+  assert.equal(view(g,'guest').players.filter(p=>p.dice).length,1)
+  tick(g,g.deadline)
+  const points=g.players.map(p=>p.points)
+  legacy(g)
+  assert.ok(view(g,'guest').players.every(p=>p.dice))
+  tick(g,g.deadline)
+  assert.equal(g.phase,'bid')
+  assert.equal(g.openCount,0)
+  assert.ok(view(g,'guest').players.every(p=>!p.dice))
+  assert.deepEqual(g.players.map(p=>p.points),points)
+})
 
 test('吹牛骰子 · 私骰不发给其他人或观战者，公开后的快照彼此隔离', () => {
   for (const n of [1,9]) assert.throws(() => start(n),/2–8/)
@@ -86,7 +179,7 @@ test('吹牛骰子 · 数量相等时叫家赢，叫过 1 后本轮不再替代�
   }
 })
 
-test('吹牛骰子 · 三轮自动推进，限时 20 秒，开盅 8 秒，下轮优先没出过手的人', () => {
+test('吹牛骰子 · 三轮自动推进，叫点 20 秒，开盅和结算共不超过 8 秒，下轮优先没出过手的人', () => {
   const g=start(3), initial=g.players.findIndex(p=>p.id===g.turnId)
   let now=0
   for (let i=0;i<3;i++) {
@@ -97,12 +190,16 @@ test('吹牛骰子 · 三轮自动推进，限时 20 秒，开盅 8 秒，下轮
     assert.equal(g.bid.count,4)
     for (const p of g.players) p.dice.fill(g.bid.face)
     assert.equal(tick(g,now+=20000),true)
+    assert.equal(g.phase,'uncup')
+    assert.equal(g.openCount,5)
+    assert.equal(tick(g,g.deadline-1),false)
+    assert.equal(tick(g,now+=7000),true)
     assert.equal(g.result.actual,15)
     assert.equal(g.turnId,null)
     if (i<2) {
       assert.equal(g.phase,'show')
-      assert.equal(g.deadline,now+8000)
-      assert.equal(tick(g,now+=8000),true)
+      assert.ok(g.deadline<=now+1000)
+      assert.equal(tick(g,now=g.deadline),true)
     }
   }
   assert.equal(g.phase,'ended')
@@ -161,7 +258,10 @@ test('吹牛骰子 · 各人数与难度的机器人可独立完成三轮，桌�
     while(g.phase!=='ended') {
       assert.ok(--limit>0)
       if (g.phase==='show') tick(g,g.deadline)
-      else act(g,g.turnId,diceAction(view(g,g.turnId),g.turnId),g.deadline-100)
+      else {
+        const id=g.turnId??g.players.find(p=>!p.opened).id
+        act(g,id,diceAction(view(g,id),id),g.deadline-100)
+      }
       assert.equal(g.players.reduce((s,p)=>s+p.points,0),0)
     }
     assert.equal(g.round,3)

@@ -72,12 +72,16 @@ export function status(ui,g,me,headline,event,history) {
   }
   text(title,pulse?14:3,y,compact?17:19,ink,900,'left',w-right-(pulse?16:5),.35)
   if(showTime){
-    const alert=!ui.clock&&seconds<=5
+    const auto=g.phase==='runout'
+    const alert=!auto&&!ui.clock&&seconds<=5
     const fill=alert?'#ffe2dc':pulse?'#ffe9a7':'#eae6f7'
     const fg=alert?danger:ink
     box(w-61,y-13,60,27,14,fill,null)
-    icon('time',w-47,y,16,fg)
-    text(seconds+'s',w-24,y,14,fg,800,'center')
+    if(auto)text('自动 '+seconds+'s',w-31,y,12,fg,800,'center')
+    else{
+      icon('time',w-47,y,16,fg)
+      text(seconds+'s',w-24,y,14,fg,800,'center')
+    }
   }
   if(timed){
     const time=remaining(timed)

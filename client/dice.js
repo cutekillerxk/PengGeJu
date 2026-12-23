@@ -1,12 +1,14 @@
 import {ink,white,muted,yellow} from './draw.js'
 import {cup,die,liftCup} from './dice-art.js'
 import {minimum,diceTotal,matches} from '../server/games/dice-rules.js'
+import {raceNudgeTarget} from '../server/reaction-types.js'
 
 export const diceRules=[
   '每人一盅 5 颗骰子，玩 3 轮。每轮自动摇好，左右拖动可晃盅，按住「看骰」偷看自己的点数，松手即隐藏。',
   '猜全桌至少有几颗同一点数。起叫比人数多 1 颗起，顺时针加叫。比如上家叫 4 颗 3 点，你可以叫 4 颗 4 点，或 5 颗任意点。',
   '1 点能当任意点。有人叫过 1 点后，这一轮的 1 点就只算 1 点。',
-  '不信上家就开盅。凑够上家叫的颗数，上家赢，否则你赢。每次限时 20 秒，超时自动开盅，无人叫过则自动起叫。',
+  '不信上家就点「开！」挑战，同时亮出自己的盅。每次叫点限时 20 秒，超时自动挑战，无人叫过则自动起叫。',
+  '其他人点「开！」或上滑自己的盅，金色骰子实时计入。7 秒后自动补开，开齐立即结算。凑够上家叫的颗数，上家赢，否则挑战者赢。',
   '开盅双方赢家 +1，输家 −1，其他人不变。下轮让出手最少的人起叫，并列时从上轮起叫者的下家顺时针选。',
   '3 轮后总分最高者各记 1 场胜利，全桌 0 分算平局。'
 ]
@@ -14,6 +16,7 @@ export const diceRules=[
 const mint='#a0efda', green='#0f624e', rose='#a62842', gold='#ffe18a'
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const signed=n=>n>0?'+'+n:String(n)
+const cupHeight=row=>Math.min(94,row-4)
 const seat=(g,id)=>g.players.find(p=>p.id===id)
 const name=(g,target,id,limit=Infinity)=>{
   if(id===target)return '你'
@@ -30,7 +33,7 @@ function cloth(ui,h){
   else ui.box(3,3,ui.width-7,h-8,22,green,ink,2,3)
 }
 
-function seats(ui,g,id,a,row){
+function seats(ui,g,id,a,row,state){
   const {width:w,avatar,text,box,hit}=ui
   const rows=g.players.length<=4?1:2, cols=Math.ceil(g.players.length/rows)
   const size=clamp(row-25,30,Math.min(47,(w-22)/cols-36))
@@ -41,6 +44,7 @@ function seats(ui,g,id,a,row){
     const y=41+Math.floor(i/cols)*row
     const mine=p.id===id, active=p.id===g.turnId, caller=p.id===g.bid?.id
     const cy=y+size/2+3,r=size/2
+    if(caller)state.origin={x,y:cy}
     if(active)ui.dot(x,cy,r+3,yellow)
     avatar(p.avatar,x,cy,size,undefined,p.id)
     ui.seat(p.id,x,cy,r)
@@ -53,7 +57,7 @@ function seats(ui,g,id,a,row){
   return 41+rows*row
 }
 
-function announcement(ui,g,id,y,h){
+function announcement(ui,g,id,y,h,state){
   const {width:w,box,text}=ui,cx=w/2,cy=y+h/2
   const bw=Math.min(294,w-40)
   const b=g.bid
@@ -66,14 +70,23 @@ function announcement(ui,g,id,y,h){
   const x=cx-62+Math.min(61,([...label].length+3)*7)
   text(label+' 叫了',x-5,cy,14,white,700,'right',bw-141)
   text(called(b),x+5,cy,h<46?17:19,gold,900,'left',85)
-  die(ui,x+108,cy,h<46?21:26,b.face,{angle:.1})
+  const t=ui.lowFx||ui.reducedMotion||!state.origin?1:clamp((Date.now()-state.calledAt)/320,0,1)
+  if(t<1)ui.animating=true
+  const k=(1-t)**2,hop=Math.sin(Math.PI*t),dx=x+108
+  const px=dx+(state.origin.x-dx)*k,py=cy+(state.origin.y-cy)*k-hop*26
+  if(t<1){
+    // The call starts at the bidder and lands beside the permanent label.
+    box(px-42,py-12,31,24,11,gold,ink,1.3)
+    text(b.count,px-27,py,15,ink,900,'center')
+  }
+  die(ui,px,py,(h<46?21:26)+hop*6,b.face,{angle:.1-hop*.36})
 }
 
 // The server already rolled this cup. Moving it cannot cause a reroll or
 // send other players a clue about whether the local player has peeked.
 function gestures(ui,local,state,refresh,y,h,key){
   const {width:w,drag,hit,sound}=ui
-  let origin
+  let origin,lastSoundX
   const finish=()=>{
     local.peek=false
     state.sway=0
@@ -91,7 +104,7 @@ function gestures(ui,local,state,refresh,y,h,key){
   const shake=()=>{
     state.shake=Date.now()
     state.sway=0
-    sound?.('rattle')
+    if(!state.rattled||Date.now()-state.rattled>=220)sound?.('rattle')
     refresh()
   }
   const x=w/2-Math.min(113,w*.32), width=w-2*x
@@ -109,8 +122,16 @@ function gestures(ui,local,state,refresh,y,h,key){
   hit('摇骰盅',cupX,y,w-2*cupX,h-55,shake)
   drag?.('摇骰盅',cupX,y,w-2*cupX,h-55,{
     silent:true,continues,
-    start(px){origin=px;state.shake=null;state.sway=0;local.peek=false;refresh()},
-    move(px){state.sway=clamp((px-origin)*.55,-24,24);refresh()},
+    start(px){origin=lastSoundX=px;state.shake=null;state.sway=0;local.peek=false;refresh()},
+    move(px){
+      state.sway=clamp((px-origin)*.55,-24,24)
+      if(Math.abs(px-lastSoundX)>24&&(!state.rattled||Date.now()-state.rattled>=220)){
+        state.rattled=Date.now()
+        lastSoundX=px
+        sound?.('rattle')
+      }
+      refresh()
+    },
     cancel:finish,end:shake
   })
 }
@@ -136,6 +157,7 @@ function tray(ui,g,local,state,refresh,y,h){
         angle:(i%2?.07:-.07)+rise*.12,tilt:.16+rise*.14,selected
       })
     })
+    if(t<1)liftCup(ui,cx,cy,size/.83,t)
   }else{
     const t=state.shake==null||ui.lowFx||ui.reducedMotion?1:clamp((now-state.shake)/690,0,1)
     const wave=t<1?Math.sin(t*20)*Math.sqrt(1-t):0
@@ -172,6 +194,17 @@ function stepper(ui,x,y,delta,disabled,change) {
   if(!disabled)hit(label,x-22,y-21,44,42,()=>change(delta))
 }
 
+function openButton(ui,label,x,y,w,h,open){
+  const down=ui.down===label,cy=y+h/2+(down?2:0)
+  ui.hit(label,x,y,w,h,open)
+  ui.box(x,cy-h/2,w,h,15,down?'#ae213b':'#e73449',ink,2,down?0:3)
+  ui.text('开！',x+w/2+4,cy,h*.55,white,900,'center',w-8,.5)
+  for(const side of [-1,1]){
+    const left=x+w/2+side*Math.min(w*.37,63)
+    ui.line([left+side*4,cy-7,left,cy,left+side*4,cy+7],gold,3)
+  }
+}
+
 function controls(ui,g,act,state,refresh,y,h){
   const {width:w,button,text,box,hit}=ui
   const max=diceTotal(g), min=minimum(g,6), small=h<218
@@ -182,7 +215,7 @@ function controls(ui,g,act,state,refresh,y,h){
   const open=()=>act({type:'challenge',round:g.round})
   if(min>max){
     text('已经叫到最大，只能开盅',w/2,y+h*.45,16,ink,800,'center')
-    button('开盅',4,bottom,w-10,44,open,yellow)
+    openButton(ui,'开盅',4,bottom,w-10,44,open)
     return
   }
   const update=delta=>{
@@ -216,7 +249,7 @@ function controls(ui,g,act,state,refresh,y,h){
       refresh()
     })
   }
-  if(g.bid)button('开盅',4,bottom,split-4,small?42:47,open,'#ffafad')
+  if(g.bid)openButton(ui,'开盅',4,bottom,split-4,small?42:47,open)
   const x=g.bid?split+10:4
   button('叫 '+called(state),x,bottom,w-6-x,small?42:47,
     ()=>act({type:'bid',round:g.round,count,face}),yellow)
@@ -287,37 +320,140 @@ function tally(ui,g,id,t){
   return h
 }
 
-function reveal(ui,g,id,a,state){
-  const {width:w,box,text,avatar,hit}=ui
-  const {winnerId,actual}=g.result
-  const end=g.phase==='ended'
-  const t=ui.lowFx||ui.reducedMotion?1:clamp((Date.now()-state.revealedAt)/520,0,1)
+function openingHeader(ui,g,id,state){
+  const {width:w,text,box}=ui
+  const {bid,openCount:count}=g
+  const roomy=ui.height>=610&&w>=320
+  const h=roomy?168:ui.height<570?103:122
+  cloth(ui,h)
+  const done=g.players.filter(p=>p.opened).length
+  if(state.done!==done){
+    state.done=done
+    state.bump=Date.now()
+  }
+  const t=ui.lowFx||ui.reducedMotion?1:clamp((Date.now()-state.bump)/290,0,1)
   if(t<1)ui.animating=true
-  const top=tally(ui,g,id,t)+32
+  const rise=Math.sin(t*Math.PI)
+  text(name(g,g.challengerId,id,5)+' 开盅',18,23,16,gold,900,'left',w-140)
+  text('已开 '+done+' / '+g.players.length+' 盅',w-18,23,13,white,800,'right')
+  const y=roomy?79:h/2+5
+  die(ui,roomy?47:33,y,roomy?39:26,bid.face,{angle:-.09})
+  if(roomy){
+    text(name(g,bid.id,id,6)+' 叫了',80,y-15,13,white,700,'left',w-238)
+    text(called(bid),80,y+11,19,gold,900)
+    const needed=bid.count-count
+    text('已中 '+count+' 颗',w-21,y-7,25+rise*3,gold,900,'right')
+    text(needed>0?'还差 '+needed+' 颗':'已经够数',w-21,y+21,14,mint,800,'right')
+  }else{
+    text(called(bid),55,y,16,white,800)
+    text('已中 '+count+' 颗',w-18,y,21+rise*3,gold,900,'right')
+  }
+  if(t<1){
+    ui.icon('spark',w-19,y-17-rise*7,rise*17,gold)
+    ui.icon('spark',w-113,y+17+rise*4,rise*13,white)
+  }
+  const end=w-22,step=(end-21)/diceTotal(g),marker=21+step*bid.count
+  for(let i=0;i<diceTotal(g);i++){
+    box(21+i*step,h-26,step-1.5,8,2,i<count?gold:'#ffffff38',null)
+  }
+  ui.line([marker,h-31,marker,h-13],ink,5)
+  ui.line([marker,h-31,marker,h-13],white,2.5)
+  return h
+}
+
+function openGesture(ui,g,id,state,act,refresh,x,cy,w,h){
+  const label='上滑开盅'
+  const area=[x,cy-h/2,w,h]
+  const open=()=>act({type:'open',round:g.round})
+  const reset=()=>{state.lift=0;refresh()}
+  let from
+  ui.hit(label,...area,open)
+  ui.drag?.(label,...area,{
+    silent:true,
+    continues:next=>next?.match===g.match&&next.round===g.round&&next.phase==='uncup'&&!seat(next,id)?.opened,
+    start(x,y){from={x,y};state.lift=.1;ui.sound?.('lift');refresh()},
+    move(x,y){state.lift=clamp((from.y-y)/56,.1,.68);refresh()},
+    cancel:reset,
+    end(x,y){
+      if(from.y-y>=18||Math.hypot(x-from.x,y-from.y)<9)open()
+      else reset()
+    }
+  })
+}
+
+function openingControls(ui,g,id,a,room,state,act,refresh,y){
+  const {width:w,text}=ui
+  const me=seat(g,id)
+  if(me&&!me.opened){
+    ui.actionClock(4,y,w-9,34)
+    openButton(ui,'开！',4,y+40,w-10,48,()=>act({type:'open',round:g.round}))
+    return y+92
+  }
+  const pending=g.players.filter(p=>!p.opened)
+  const remaining=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
+  const target=me&&room&&!ui.quiet&&!state.urged&&pending.find(p=>raceNudgeTarget(room,id,p.id,ui.now))
+  const waiting=pending.length===1?name(g,pending[0].id,id,6):pending.length+' 人'
+  text('等 '+waiting+' 开盅 · '+remaining+' 秒',w/2,y+17,15,ink,800,'center',w-15)
+  if(target){
+    ui.button('催一催 '+target.name,5,y+40,w-12,44,()=>{
+      if(state.urged)return
+      state.urged=true
+      a.send({type:'nudge',targetId:target.id,serial:room.serial,decision:g.decision})
+      refresh()
+    },mint)
+  }else if(state.urged){
+    text('已经提醒过啦',w/2,y+58,14,muted,700,'center')
+  }
+  return y+92
+}
+
+function reveal(ui,g,id,a,state,room,act,refresh){
+  const {width:w,box,text,avatar,hit}=ui
+  const {winnerId,actual}=g.result||{}
+  const opening=g.phase==='uncup'
+  const end=g.phase==='ended'
+  const now=Date.now(),still=ui.lowFx||ui.reducedMotion
+  const t=still||opening?1:clamp((now-state.revealedAt)/520,0,1)
+  if(t<1)ui.animating=true
+  const top=(opening?openingHeader(ui,g,id,state):tally(ui,g,id,t))+(opening?25:32)
   const rows=end?[...g.players].sort((a,b)=>b.points-a.points):g.players
-  const row=clamp((ui.height-top)/rows.length,41,82)
+  const row=clamp((ui.height-top-(opening?96:0))/rows.length,opening?33:41,end?82:116)
   const step=clamp((w-157)/5,26,Math.min(54,row*.78))
   const size=step*.77,left=w-69-step*5
-  const wilds=g.wild?rows.reduce((n,p)=>n+p.dice.filter(v=>v===1).length,0):0
-  text('玩家',7,top-16,12,muted,800)
-  const legend=wilds?g.bid.face+' 点 ×'+(actual-wilds)+' + 万能 ×'+wilds:'金色计入'
-  text(legend,left+step*2.5,top-16,12,muted,800,'center')
-  text('总分',w-9,top-16,12,muted,800,'right')
+  const wilds=!opening&&g.wild?rows.reduce((n,p)=>n+p.dice.filter(v=>v===1).length,0):0
+  text('玩家',7,top-14,12,muted,800)
+  const legend=opening?'金色计入 · '+wildText(g):wilds?g.bid.face+' 点 ×'+(actual-wilds)+' + 万能 ×'+wilds:'金色计入'
+  text(legend,left+step*2.5,top-14,12,muted,800,'center')
+  text('总分',w-9,top-14,12,muted,800,'right')
   for(const [i,p] of rows.entries()){
     const cy=top+row*(i+.5)
     const best=end&&g.winnerIds.includes(p.id), win=p.id===winnerId
-    const delta=win?'+1':p.id===g.result.loserId?'−1':''
-    const n=p.dice.filter(v=>counted(g,v)).length
-    box(3,cy-row/2+3,w-7,row-6,12,best?'#ffebad':win?'#d8f7ec':white,best?'#e9b747':win?'#6cccb0':'#e3e1e7',1)
+    const delta=win?'+1':p.id===g.result?.loserId?'−1':''
+    const mine=p.id===id,ready=mine&&opening&&!p.dice
+    box(3,cy-row/2+3,w-7,row-6,12,best||ready?'#ffebad':win?'#d8f7ec':white,best||ready?'#e9b747':win?'#6cccb0':'#e3e1e7',1)
     const r=Math.min(17,(row-12)/2)
     avatar(p.avatar,24,cy,r*2,best||win?'happy':undefined,p.id)
     ui.seat(p.id,24,cy,r)
     const label=p.id===id?'我':p.name
     text(label,45,cy-(delta||best?8:0),13,ink,800,'left',left-48)
     text(best?'优胜':delta?'本轮 '+delta:'',45,cy+8,11,win?green:delta?rose:muted,800,'left',left-44)
-    if(ui.allowReact)hit('互动 '+p.name,4,cy-row/2+3,left,row-6,()=>a.react(p.id))
-    const progress=clamp((t-.22*i/rows.length)/.78,0,1)
+    if(ui.allowReact&&!ready)hit('互动 '+p.name,4,cy-row/2+3,left,row-6,()=>a.react(p.id))
+    text(signed(p.points),w-12,cy,16,ink,900,'right')
     const center=left+step*2.5
+    if(!p.dice){
+      liftCup(ui,center-(ready?32:0),cy,cupHeight(row),ready&&!still?state.lift||0:0)
+      if(ready){
+        text('↑ 上滑',center+34,cy,14,rose,900,'center')
+        openGesture(ui,g,id,state,act,refresh,4,cy,w-8,row)
+      }
+      continue
+    }
+    const n=p.dice.filter(v=>counted(g,v)).length
+    // Each seat lifts exactly once, even if the last lift also scores.
+    const index=g.players.indexOf(p)
+    state.lifts[index]??=now
+    const progress=still?1:clamp((now-state.lifts[index])/320,0,1)
+    if(progress<1)ui.animating=true
     for(const [j,v] of p.dice.entries()){
       const roll=clamp((progress-.04*Math.abs(j-2))/.91,0,1)
       if(!roll)continue
@@ -329,25 +465,34 @@ function reveal(ui,g,id,a,state){
         angle:(j-2)*(1-spread)*.64,tilt:.11,selected,dim:!selected,flat:size<23
       })
     }
-    if(progress<.68)liftCup(ui,center,cy,row-7,progress/.68)
+    if(progress<.68){
+      const lifted=mine?state.lift||0:0
+      const k=progress/.68
+      liftCup(ui,center-(mine&&p.id!==(g.challengerId??g.result?.challengerId)?32*(1-k):0),
+        cy,cupHeight(row),lifted+(1-lifted)*k)
+    }
     box(w-65,cy-11,29,22,10,n?gold:'#edecf1',null)
     text('×'+n,w-50,cy,12,n?ink:muted,800,'center')
-    text(signed(p.points),w-12,cy,16,ink,900,'right')
   }
+  if(opening)return openingControls(ui,g,id,a,room,state,act,refresh,top+row*rows.length+4)
   return top+row*rows.length
 }
 
-export function dice(ui,g,id,act,local,refresh,a){
+export function dice(ui,g,id,act,local,refresh,a,room){
   const {width:w,text}=ui
   if(local.cup?.round!==g.round||local.cup?.match!==g.match){
-    local.cup={round:g.round,match:g.match,shake:g.bid?null:Date.now(),sway:0}
+    local.cup={round:g.round,match:g.match,shake:g.bid?null:Date.now(),sway:0,lifts:[]}
     local.peek=false
   }
   const state=local.cup
-  if(g.result){
+  if(g.result||g.phase==='uncup'){
     local.peek=false
-    state.revealedAt??=Date.now()
-    return reveal(ui,g,id,a,state)
+    if(g.result)state.revealedAt??=Date.now()
+    return reveal(ui,g,id,a,state,room,act,refresh)
+  }
+  if(g.bid&&state.bidKey!==called(g.bid)){
+    state.bidKey=called(g.bid)
+    state.calledAt=Date.now()
   }
   if(state.keyboard&&Date.now()-state.peekAt>1800)local.peek=false
   if(state.turn!==g.turnId){
@@ -363,9 +508,9 @@ export function dice(ui,g,id,act,local,refresh,a){
   text('第 '+g.round+' / '+g.total+' 轮',22,24,14,gold,800)
   text('全桌 '+diceTotal(g)+' 颗',w/2,24,13,white,700,'center')
   text(wildText(g),w-22,24,13,g.wild?mint:gold,800,'right')
-  const y=seats(ui,g,id,a,row)
+  const y=seats(ui,g,id,a,row,state)
   const bar=clamp((table-y)*.21,40,58)
-  announcement(ui,g,id,y,bar)
+  announcement(ui,g,id,y,bar,state)
   tray(ui,g,local,state,refresh,y+bar,table-y-bar)
   if(g.turnId!==id)return waiting(ui,g,id,table+7)
   controls(ui,g,act,state,refresh,table+7,h)

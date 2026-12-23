@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {build} from 'esbuild'
 import {chromium} from 'playwright'
+import {checkGestures} from './check-gestures.js'
 import {games} from '../server/game-registry.js'
 import {examples} from '../server/bots/sketch.js'
 import {requireIsolatedTest,runtimeEnv} from './playtest-server.js'
@@ -11,7 +12,7 @@ import {requireIsolatedTest,runtimeEnv} from './playtest-server.js'
 // come from the game engines, from the perspective of a player due to act.
 requireIsolatedTest()
 const {version}=JSON.parse(await readFile('package.json','utf8'))
-const out='.artifacts/quality280'
+const out='.artifacts/quality290'
 await mkdir(out,{recursive:true})
 const primary={
   spy:/^查看我的词语$/,uno:/^摸 1 张$/,ddz:/^(不叫|[123]分)$/,
@@ -20,7 +21,7 @@ const primary={
 }
 assert.deepEqual(Object.keys(primary).sort(),[...games.keys()].sort())
 const names=['小满','柚子','栗子','橘子汽水','云朵','听雨','星星','慢吞吞','小熊','多多','奶糖','蓝鲸']
-function scene(id){
+function scene(id,prepare){
   const {engine,practiceSize}=games.get(id)
   const n=id==='sketch'?4:practiceSize
   const players=Array.from({length:n},(_,i)=>({
@@ -37,6 +38,7 @@ function scene(id){
     act({type:'choose',index:0})
     for(const chunk of examples['雪人'])act({type:'ink',chunk,base:g.rev})
   }
+  if(prepare)me=prepare(engine,g,me)??me
   const game={...engine.view(g,me),decision:1,handNumber:1,match:1,clockMs:g.deadline}
   return {me,room:{gameId:id,code:'000000',serial:1,hostId:players[0].id,players,game,settingsVersion:1,
     uno:{mode:'party',challenge:true,timed:false},smallBlind:10,spySettings:{count:1200}}}
@@ -54,7 +56,8 @@ const transport=`
       send({type:'state',room,now})
     }
     queueMicrotask(open)
-    return {send(){},close(){}}
+    window.actionsSent=[]
+    return {send(raw){const m=JSON.parse(raw);if(m.type==='act')window.actionsSent.push(m.action)},close(){}}
   }`
 const js=(await build({entryPoints:['client/web.js'],bundle:true,write:false,platform:'browser',
   define:{WEBP_COVERS:'false',...Object.fromEntries([...games.keys(),'practice','spy_practice']
@@ -200,6 +203,7 @@ try{
     }
   }
   if(!report.errors.length)await sheets(context)
+  await checkGestures(page,base,scene,out)
 }finally{
   await browser.close()
   await writeFile(out+'/report.json',JSON.stringify(report,null,2)+'\n')

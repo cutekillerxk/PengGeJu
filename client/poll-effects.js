@@ -18,6 +18,10 @@ export function ballot(ui,p,cx,cy,size){
   const progress=step%1
   const scale=ui.lowFx?0:Math.sin(progress*Math.PI)
   const r=Math.min(11,size*.32)
+  if(t>.46&&ui.ballotTop===p.votes){
+    const pulse=Math.sin((t-.46)*Math.PI/.54)
+    ui.dot(cx,cy,size/2+1.5+pulse*3,null,'#ed9d15',2+pulse*1.8)
+  }
   if(step<p.votes&&!ui.lowFx){
     const dy=y-(1-progress)*Math.min(18,size*.44)
     ui.box(x-6,dy-8,12,14,2,'#fffaf0','#201c3b',1.2)

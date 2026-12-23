@@ -274,8 +274,10 @@ export function table(ui,s,a) {
   const stamped=ENABLE_UNO&&room.gameId==='uno'||ENABLE_DDZ&&room.gameId==='ddz'
   const act=action=>{
     const {match,decision}=g
-    // Drawing and private layout edits can share one decision window.
-    if(typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'||
+    if(ENABLE_POKER&&room.gameId==='poker'&&g.phase!=='runout')action={...action,runout:true}
+    // Drawing, shared reveals and private layouts allow concurrent actions.
+    if(ENABLE_POKER&&room.gameId==='poker'&&g.phase==='runout'||
+       typeof ENABLE_SKETCH!=='undefined'&&ENABLE_SKETCH&&room.gameId==='sketch'||
        typeof ENABLE_TIANJI!=='undefined'&&ENABLE_TIANJI&&room.gameId==='tianji'){
       return a.send({type:'act',match,decision,action})
     }

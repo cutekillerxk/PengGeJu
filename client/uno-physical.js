@@ -12,7 +12,7 @@ const seatKey=id=>'uno.seat.'+id
 const at=(x,y,w=12,h=17,angle=0)=>({x,y,w,h,angle})
 
 // Unlike the stacked deck, a moving card has just one physical edge.
-function back(ui,w,h){
+export function back(ui,w,h){
   const {box,ctx,line,dot}=ui
   const x=-w/2,y=-h/2,r=Math.min(9,w*.16)
   if(ui.themeBack?.(x,y,w,h,r))return
@@ -165,7 +165,7 @@ export function cardMotion(ui,g,me,hidden,order=g.hand,action){
       const original=mine&&card&&previous(card.id)
       if(t===0&&!original)continue
       const target=me&&to===me.id&&card&&targets.get(card.id)
-      const a=from===null?deck:original||before?.get(seatKey(from))||endpoint(from)
+      const a=from===null?(to===me?.id&&before?.get('deckPull')||deck):original||before?.get(seatKey(from))||endpoint(from)
       const b=to===null?dest:target?.pose??endpoint(to)
       const pose=path(a,b,t,v.lane)
       if(from===null&&b.w<20){

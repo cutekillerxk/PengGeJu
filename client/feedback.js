@@ -4,8 +4,17 @@ export function feedback(previous,g,me){
   if(!g)return null
   const old=previous?.handNumber===g.handNumber?previous:null
   const mine=g.players.find(p=>p.id===me)
-  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&old?.phase==='bid'&&g.result?.challengerId){
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&['bid','uncup'].includes(old?.phase)&&g.result?.challengerId){
     return {sound:'cup',actor:g.result.winnerId,winners:g.phase==='ended'?g.winnerIds:undefined}
+  }
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&g.phase==='uncup'){
+    const actor=g.players.find(p=>p.opened&&!old?.players.find(v=>v.id===p.id)?.opened)?.id
+    return actor?{actor,sound:'rattle'}:null
+  }
+  if((typeof ENABLE_POKER==='undefined'||ENABLE_POKER)&&g.phase==='runout'){
+    if(old?.phase!=='runout')return {sound:'chip'}
+    if(g.board?.length!==old.board?.length)return {sound:'flip'}
+    return null
   }
   if(g.phase==='ended'){
     if(!old||old.phase==='ended'||g.voided)return null
@@ -68,6 +77,9 @@ export function feedback(previous,g,me){
 
 export function owesAction(g,id){
   if(!g||!id)return false
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&g.phase==='uncup')
+    return g.players.some(p=>p.id===id&&!p.opened)
+  if((typeof ENABLE_POKER==='undefined'||ENABLE_POKER)&&g.phase==='runout')return false
   if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.phase==='show'&&g.revealed!=null)
     return g.players.find(p=>p.id===id)?.lanes?.length===g.revealed
   if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&g.phase==='arrange')

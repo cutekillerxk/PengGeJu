@@ -310,7 +310,7 @@ test('德州加时保留自选金额，发送时采用当前牌局标记，错�
   assert.ok(p.texts.includes(total))
   p.tap('确认加注')
   const act=p.sent.at(-1)
-  assert.deepEqual(act,{type:'act',match:1,decision:0,action:{type:'raise',amount:Number(total.split(' ')[1])}})
+  assert.deepEqual(act,{type:'act',match:1,decision:0,action:{type:'raise',amount:Number(total.split(' ')[1]),runout:true}})
   p.receive({type:'error',message:'请重试'});p.paint()
   p.tap('弃牌')
   assert.equal(p.sent.at(-1).action.type,'fold')

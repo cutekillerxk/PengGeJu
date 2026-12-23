@@ -96,18 +96,22 @@ function table(room, id, profile) {
         ...base, round:g.round, total:g.total, ink:g.ink, rev:g.rev,
         ...(g.phase==='choose'?{}:{category:g.category, length:g.length}),
         ...(show?{word:g.word}:{}),
-        players:roster(p=>({solved:p.solved, score:p.score, hits:p.hits})),
+        ...(g.phase==='draw'&&g.hint?{hint:{index:g.hint.index,until:g.hint.until}}:{}),
+        ...(show&&g.badges?{badgeCount:g.badges.reduce((n,v)=>n+v,0)}:{}),
+        players:roster(p=>({solved:p.solved, score:p.score, hits:p.hits,...(show&&p.order?{order:p.order}:{})})),
       }
     }
     case 'dice': {
-      const show = ended || g.phase==='show'
+      const show = (ended || g.phase==='show') && !!g.result
+      const opening = g.phase==='uncup'
       const {bid,result}=g
       return {
         ...base, round:g.round, total:g.total, wild:g.wild,
         bid:bid?{id:id(bid.id),count:bid.count,face:bid.face}:null,
+        ...(opening?{openCount:g.openCount,challengerId:id(g.challengerId)}:{}),
         result:show&&result?{actual:result.actual,winnerId:id(result.winnerId),loserId:id(result.loserId),
           challengerId:id(result.challengerId)}:null,
-        players:roster(p=>({points:p.points,...(show?{dice:[...p.dice]}:{})})),
+        players:roster(p=>({points:p.points,...(show||opening&&p.opened?{dice:[...p.dice]}:{})})),
       }
     }
     case 'sync': {

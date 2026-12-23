@@ -12,15 +12,16 @@ const chorusWindow=4000
 export function nudge(room,player,request,now){
   const {serial,decision,game}=room
   requireValid(request.serial===serial && request.decision===decision,'回合已更新')
-  if(room.gameId==='tianji'){
+  const cups=room.gameId==='dice'&&game?.phase==='uncup'
+  if(cups||room.gameId==='tianji'){
     const target=raceNudgeTarget(room,player.id,request.targetId,now)
-    requireValid(target,'对方已经开牌或当前无法催牌')
+    requireValid(target,cups?'对方已经开盅或当前无法提醒':'对方已经开牌或当前无法催牌')
     let lane=raceReminders.get(game)
     if(lane?.decision!==decision){
       lane={decision,sent:new Set(),received:new Set()}
       raceReminders.set(game,lane)
     }
-    requireValid(!lane.sent.has(player.id)&&!lane.received.has(target.id),'这道已经催过啦')
+    requireValid(!lane.sent.has(player.id)&&!lane.received.has(target.id),cups?'这轮已经催过啦':'这道已经催过啦')
     lane.sent.add(player.id)
     lane.received.add(target.id)
     const message={type:'nudge',serial,decision,id:player.id,targetId:target.id}

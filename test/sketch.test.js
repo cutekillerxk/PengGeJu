@@ -4,6 +4,7 @@ import {create,act,view,tick} from '../server/games/sketch.js'
 import {examples,sketchAction} from '../server/bots/sketch.js'
 import {prompts,normalizeGuess} from '../server/games/sketch-words.js'
 import {point,pen,visitInk,canAppend,maxChunk,maxInk,maxStrokes} from '../server/games/sketch-ink.js'
+import {selectMoments} from '../server/moments.js'
 
 const roster=Array.from({length:12},(_,i)=>({id:String(i),avatar:i%8,name:'测试'+i}))
 const sheet=pen(3,2)+point(0,0)
@@ -14,6 +15,62 @@ const start=g=>{
   play(g,g.turnId,'choose',{index:0})
   play(g,g.turnId,'ink',{base:0,chunk:sheet})
 }
+
+test('仅画手落笔后可发固定提示，过滤文本、限频且不改变画板与计时',()=>{
+  const g=game()
+  g.choices[0].word='保密样例'
+  play(g,'0','choose',{index:0})
+  assert.throws(()=>play(g,'0','hint',{index:0}))
+  play(g,'0','ink',{base:0,chunk:sheet})
+  const due=g.deadline
+  assert.throws(()=>play(g,'1','hint',{index:1}))
+  for(const index of [-1,2,'0',0.5,'constructor'])assert.throws(()=>play(g,'0','hint',{index}))
+  play(g,'0','hint',{index:0,text:g.word})
+  const audience=view(g,'1')
+  assert.deepEqual(audience.hint,{index:0,until:4501})
+  assert.ok(!JSON.stringify(audience).includes(g.word))
+  assert.throws(()=>play(g,'0','hint',{index:1},4500))
+  play(g,'0','hint',{index:1},4501)
+  assert.equal(g.deadline,due)
+  assert.equal(g.rev,1)
+  tick(g,due)
+  assert.ok(!view(g,'1').hint)
+  tick(g,g.deadline)
+  assert.ok(!g.hint)
+})
+
+test('作品评选每人一枚、不投自己、不加时，猜中顺序和人气作品仅按阶段公开',()=>{
+  const g=game()
+  start(g)
+  guess(g,'2')
+  assert.ok(!view(g,'1').players.some(p=>p.order))
+  assert.throws(()=>play(g,'1','badge',{index:0}))
+  guess(g,'1')
+  const due=g.deadline
+  assert.deepEqual(view(g,'0').players.map(p=>p.order),[undefined,2,1])
+  assert.throws(()=>play(g,'0','badge',{index:0}))
+  assert.throws(()=>play(g,'1','badge',{index:3}))
+  play(g,'1','badge',{index:0})
+  assert.throws(()=>play(g,'1','badge',{index:1}))
+  play(g,'2','badge',{index:0})
+  assert.equal(view(g,'1').myBadge,0)
+  assert.equal(view(g,'0').myBadge,null)
+  assert.ok(!view(g,'0').players.some(p=>'badge'in p))
+  assert.deepEqual(view(g,'0').badges,[2,0,0])
+  assert.equal(g.deadline,due)
+  assert.deepEqual(g.players.map(p=>p.score),[2,2,3])
+  for(const {id} of g.players)play(g,id,'result')
+  assert.equal(g.phase,'choose')
+  assert.ok(!view(g,'0').featured)
+  assert.ok(!JSON.stringify(g).includes(sheet))
+  while(g.phase!=='ended')tick(g,g.deadline)
+  assert.equal(view(g,'2').featured.ink,sheet)
+  assert.ok(!view(g,'guest').featured)
+  const hand={gameId:'sketch',seats:new Map(g.players.map(p=>[p.id,{...p,honors:new Set()}]))}
+  const moments=selectMoments(hand,g,g.players)
+  assert.equal(moments[0].title,'神来之笔')
+  assert.ok(!JSON.stringify(moments).includes(sheet))
+})
 
 test('画板以每点三个字符编码，保留边界、笔触和跨帧的连续性',()=>{
   const lines=sheet+point(254,183)+pen(0,0)+point(515,400)+point(-1,-1)

@@ -9,7 +9,7 @@ import {dialogs} from './dialogs.js'
 import {celebrate} from './celebrate.js'
 import {ruleChange} from './uno-room.js'
 import {reactions,offerReaction,sendReaction} from './social.js'
-import {clearLive,liveChange,rememberEcho,receiveNudge,recentPlay,spectating,reminderTarget} from './live-interaction.js'
+import {clearLive,liveChange,rememberEcho,receiveNudge,playPraise,recentPlay,spectating,reminderTarget} from './live-interaction.js'
 import {characterFrame,characterTick} from './characters.js'
 import {frameBudget} from './frame-budget.js'
 import {socialKind} from '../server/reaction-types.js'
@@ -194,7 +194,7 @@ export function run(platform){
       announcement=timeoutNote.label
     }
     if(!announcement&&!s.modal&&s.reminder?.until>now&&!s.reminder.sent)
-      announcement=s.reminder.name+(s.reminder.race?' 喊你开牌！':' 提醒你，轮到你啦')
+      announcement=s.reminder.name+(s.reminder.cups?' 喊你开盅！':s.reminder.race?' 喊你开牌！':' 提醒你，轮到你啦')
     if(reminder&&ui.clock?.seconds<=3)announcement=reminder
     const msg=note||((!s.online&&s.room)||awaiting?'正在重新连接…':'')
     if(msg){
@@ -500,6 +500,7 @@ export function run(platform){
       if(!hidden&&!awaiting&&s.online&&(!s.quiet||msg.id===s.session?.id)&&s.room&&
           !(s.room.gameId==='spy'&&s.room.game?.phase==='vote'&&socialKind(msg.kind))){
         const reaction={...msg,at:lastReply}
+        if(msg.ack&&s.recent?.until>lastReply)reaction.praise=playPraise(s.recent,msg.targetId)?.[1]
         s.bubbles.push(reaction)
         if(!socialKind(msg.kind)){
           rememberEcho(s,msg,lastReply)

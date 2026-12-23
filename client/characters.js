@@ -47,7 +47,10 @@ function publicEvent(frame,old,g,feedback){
   }
   if(g.lastEvent?.alarm)react(g.lastEvent.id,'shock')
   if(type==='rescue')react(g.lastEvent.id,'salute')
-  if(type==='allIn')react(g.lastEvent.id,'shades')
+  if(frame.gameId==='poker'&&g.phase!=='ended'&&['allIn','raise','call'].includes(type)&&
+      g.players.some(p=>p.id===g.lastEvent.id&&p.allIn)){
+    for(const p of g.players)if(!p.folded)react(p.id,p.allIn?'shades':'shock')
+  }
   if(feedback.ready)react(feedback.actor,'happy')
   // A forced draw can happen in the very same update as the throw.
   if(g.top&&['draw','play','catch','challenge','accept'].includes(type)&&

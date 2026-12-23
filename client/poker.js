@@ -1,6 +1,6 @@
 import {ink,white,muted,yellow} from './draw.js'
 import {dealAt} from './physical.js'
-import {boardReady,community,pocket,stock} from './poker-physical.js'
+import {boardReady,community,pocket,riverBack,stock} from './poker-physical.js'
 import {arena,clamp,cumulative,faceButton,gold,key,minSurface,mint,paper,rose,sea,signed,status} from './card-table.js'
 
 const STREETS={preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',ended:'结算'}
@@ -138,7 +138,7 @@ function opponent(ui,g,s){
   if(faded)ui.dot(x,y,d/2,'#16494478')
   if(position)badge(ui,x+d*.36,y-d*.36,position[0],position.startsWith('庄')?gold:white,ink)
   const action=faded?'弃牌':p.allIn?'全下':p.bet?'押 '+p.bet:p.lastAction?'过牌':''
-  const showdown=ended&&p.cards.length===2
+  const showdown=(ended||p.tabled)&&p.cards.length===2
   for(const i of p.shownCard?[1,0]:[0,1]){
     const exposed=!i&&p.shownCard
     const cw=showdown?clamp(w*.295,15,22):exposed?clamp(d*.52,17,24):clamp(d*.34,13,17)
@@ -151,6 +151,8 @@ function opponent(ui,g,s){
   ui.text(p.name,x,bottom+16,12,faded?mutedSeat:s.active?gold:white,800,'center',w-4)
   if(ended){
     ui.text(net(p)+' 分',x,bottom+32,12,p.won>p.total?gold:mutedSeat,800,'center',w)
+  }else if(p.tabled){
+    ui.text(p.handName||'已摊牌',x,bottom+32,12,gold,800,'center',w)
   }else{
     const shift=String(p.stack).length*3.6
     stackOf(ui,x-shift-2,bottom+29,4.8,p.stack,g.bigBlind,faded)
@@ -167,7 +169,7 @@ function price(g,me){
   return '可争 '+g.contestablePot+' · 保本约 '+(pct||'<0.1')+'%'
 }
 
-function board(ui,g,table,odds){
+function board(ui,g,table,odds,local,open,refresh){
   const {x,y,w,h}=table.body
   const {box,text}=ui
   const gap=w>230?6:4
@@ -189,9 +191,21 @@ function board(ui,g,table,odds){
   for(let i=0;i<5;i++){
     const cx=start+(cw+gap)*i
     card(ui,null,cx,center-ch/2,cw,ch)
-    if(i<g.board.length)community(ui,g,i,{x:cx+cw/2,y:center,w:cw,h:ch},card)
+    const target={x:cx+cw/2,y:center,w:cw,h:ch}
+    if(i<g.board.length)community(ui,g,i,target,card)
+    else if(g.phase==='runout'&&g.board.length===4&&i===4)riverBack(ui,target,card,local,open,refresh)
   }
-  if(ui.showdown){
+  if(g.phase==='runout'){
+    const river=g.board.length===4
+    const hint=river&&open?(local.riverPull>=.5?'松手开牌！':'点按或上滑开河牌'):open?'在局玩家都能开牌':'全下比牌中'
+    text(hint,x,labelY,13,gold,850,'center',w)
+    const fraction=clamp((g.deadline-ui.now)/(g.clockMs||1650),0,1)
+    const length=Math.min(w-10,156)
+    box(x-length/2,labelY+12,length,3,2,'#ffffff42',null)
+    if(fraction>0)box(x-length/2,labelY+12,length*fraction,3,2,gold,null)
+    if(!ui.reducedMotion&&fraction>0)ui.animating=true
+    return
+  }else if(ui.showdown){
     const {name,handName,count,index,next}=ui.showdown
     const length=Math.min(w+10,220)
     box(x-length/2,labelY-10,length,20,10,'#fff2bc',null)
@@ -247,7 +261,9 @@ function hero(ui,g,me,local,refresh,a,room,y,h,inlineRaise,logToggle){
   else if(me.allIn&&g.phase!=='ended')badge(ui,diameter/2+6,cy+diameter/2-9,'全下',gold,ink)
   const showH=clamp(h*.3,short?24:28,35)
   const showY=y+h-showH-1
-  if(waiting){
+  if(g.phase==='runout'&&!me.folded){
+    text(me.tabled?'已摊牌':'比牌中',diameter/2+6,showY+showH/2,12,sea,800,'center',diameter+8)
+  }else if(waiting){
     text('发牌中',diameter/2+6,showY+showH/2,12,muted,800,'center',diameter+8)
   }else if(!me.shownCard){
     key(ui,'亮牌',2,showY,diameter+9,showH,()=>a.open('showCard'),mint,13)
@@ -405,13 +421,17 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   if(g.phase!=='ended')local.showdownIndex=0
   const me=g.players.find(p=>p.id===meId)
   const ended=g.phase==='ended'
+  const runout=g.phase==='runout'
+  const open=runout&&me&&!me.folded?()=>act({type:'runout',board:g.board.length}):null
+  if(!open||g.board.length!==4)local.riverPull=0
   const acting=g.players.find(p=>p.id===g.turnId)
   if(!g.legal || local.pokerRaise?.key!==raiseKey(g))local.pokerRaise=null
   const raising=!!local.pokerRaise&&g.legal.minRaise!=null&&g.legal.minRaise<g.legal.maxRaise
   const odds=price(g,me)
   const firstWinner=g.players.find(p=>p.id===g.winners[0]?.id)
   const result=g.winners.length>1?g.winners.length+' 人分池':firstWinner?firstWinner.name+' 获胜':'本手结束'
-  const headline=ended?result:g.legal?'轮到你行动':'轮到 '+acting?.name+' 行动'
+  const opener=g.openerId===meId?'你':g.players.find(p=>p.id===g.openerId)?.name
+  const headline=ended?result:runout?'全下 · '+(opener||'大家')+'来开！':g.legal?'轮到你行动':'轮到 '+acting?.name+' 行动'
   const message=ended?[...new Set(g.winners.map(v=>v.handName))].join(' · '):g.log[g.log.length-1]
   const maxHeight=ui.height??680
   const clock=!!(ui.clock?.active&&ui.actionClock&&g.legal)
@@ -440,7 +460,7 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
   const free=maxHeight-y-reserved-clockSpace-11
   const inlineRaise=clock&&raising&&free-tableMin<66
   const available=free+(inlineRaise?21:0)
-  const limit=clock?clamp(available-tableMin,60,138):138
+  const limit=clock||runout?clamp(available-tableMin,60,138):138
   const desired=me?Math.min(limit,clamp((available+11)*.27,ended?72:91,138)):0
   const tableH=clamp(available-desired,tableMin,me?459:540)
   if(local.pokerHistory)y=history(ui,g,y,tableH)
@@ -454,7 +474,7 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
         local.showdownIndex=(index+1)%count;refresh()
       }}
     }
-    board(ui,g,table,odds)
+    board(ui,g,table,odds,local,open,refresh)
     for(const s of table.seats)opponent(ui,g,s)
     y=table.bottom
   }
@@ -464,6 +484,16 @@ export function poker(ui,g,meId,act,local,refresh,a,room) {
     y+=clockSpace
   }
   if(g.legal)y=decision(ui,g,me,act,local,refresh,y+2,compact,inlineRaise)
+  else if(open){
+    const side=Math.floor(w*.27)
+    const x=me.tabled?2:side+10
+    const river=g.board.length===4
+    const label=river?'开河牌！':g.board.length?'开转牌！':'开翻牌！'
+    if(!me.tabled)key(ui,'摊牌',2,y+2,side,46,()=>act({type:'tableCards'}),mint)
+    key(ui,label,x,y+2,w-x-(river?2:side+10),46,open,yellow,19)
+    if(!river)key(ui,'一键开完',w-side-2,y+2,side,46,()=>act({type:'fastRunout'}),white,14)
+    y+=52
+  }
   else if(!ended&&me&&!me.folded&&!me.allIn&&g.currentBet>me.bet){
     ui.text('当前跟注需 '+Math.min(me.stack,g.currentBet-me.bet)+' 筹码',w/2,y+24,13,muted,600,'center',w-12)
     y+=45

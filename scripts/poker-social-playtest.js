@@ -137,7 +137,30 @@ try{
     await bettor.tap('确认全下')
     await caller.tap(label)
     if(label.startsWith('全下'))await caller.tap('确认全下')
+    await until(()=>phones.every(p=>p.room.game.phase==='runout'),'未进入全下开牌')
+    if(bettor===host){
+      const decision=caller.room.game.decision
+      await bettor.tap('摊牌')
+      await until(()=>caller.room.game.players[0].cards.length===2,'对方没有看到主动摊开的底牌')
+      assert.equal(caller.room.game.decision,decision)
+      assert.deepEqual(bettor.room.game.players[1].cards,[])
+      await caller.tap('开翻牌！')
+      await until(()=>phones.every(p=>p.room.game.board.length===3),'未同时发出三张翻牌')
+      await bettor.tap('开转牌！')
+      await until(()=>phones.every(p=>p.room.game.board.length===4),'未同时发出转牌')
+      const rect=await caller.button('翻开河牌').boundingBox({timeout:700})
+      const x=rect.x+rect.width/2,y=rect.y+rect.height/2
+      const {mouse}=caller.page
+      await mouse.move(x,y)
+      await mouse.down()
+      await mouse.move(x,y-38,{steps:4})
+      assert.equal(caller.room.game.board.length,4)
+      await mouse.up()
+    }else await caller.tap('一键开完')
     await until(()=>phones.every(p=>p.room.game.phase==='ended'),'全下未结算')
+    assert.equal(caller.room.game.lastEvent?.type,bettor===host?'runout':'fastRunout')
+    assert.equal(caller.room.game.lastEvent.id,caller.id)
+    assert.deepEqual(caller.room.game.board,bettor.room.game.board)
   }
   await showdown(host,friend,'全下跟注 900')
   assert.equal(friend.room.players[1].canRebuy,true)
@@ -171,7 +194,7 @@ try{
   assert.deepEqual(host.room.players.map(p=>p.chips),[2900,100])
   assert.deepEqual(host.room.players.map(p=>p.score),[1900,-1900])
   assert.deepEqual(errors,[])
-  console.log('通过德州双端 3 手实测，盲注调整、公开单张、警告、快捷互动、限次补码和借还均正常')
+  console.log('通过德州双端 3 手实测，盲注调整、公开单张、警告、快捷互动、摊牌、逐街开牌、上滑河牌、一键开完、限次补码和借还均正常')
 }catch(error){
   for(const p of phones){
     console.error(errors,await p.page.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))))

@@ -40,9 +40,10 @@ function publish(room,screens,msg){
   recordExchange(room,msg)
 }
 
-function gesture(room,screens,player,kind,targetId,now,spectator=false){
+function gesture(room,screens,player,kind,targetId,now,spectator=false,ack=false){
   const msg={type:'react',kind,id:player.id,targetId}
   if(spectator)msg.spectator=true
+  else if(ack===true&&(kind==='nice'||kind==='clap'))msg.ack=true
   if(presets.has(kind)){
     const count=chorusCount(room,player,kind,targetId,now)
     if(count>=2){msg.chorus=true;msg.count=count}
@@ -107,7 +108,7 @@ export function handleReaction(room,player,request,now,screens){
     requireValid(!queue.some(o=>o.kind==='roundToast'),'已经有人发起干杯啦')
     requireValid(recipients.some(p=>!p.bot||active(room)&&room.gameId!=='spy'),'等朋友入座后再发起干杯')
   }
-  gesture(room,screens,player,kind,targetId??null,now)
+  gesture(room,screens,player,kind,targetId??null,now,false,request.ack)
   // Clients without the new action use the original one-way protocol.
   if(round||request.offer===true&&replies[kind])invite(room,player,kind,recipients,now,queue)
   else scheduleReply(room,request,player,now)

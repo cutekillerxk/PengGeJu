@@ -9,6 +9,13 @@ export function planBots(room, now) {
   const { game, gameId } = room
   room.botJobs = []
   if (game.phase === 'ended' || !games.get(gameId).practiceSize) return
+  if (gameId === 'dice' && game.phase === 'uncup') {
+    for (const p of game.players) {
+      if (p.bot && !p.opened) room.botJobs.push({id:p.id,at:now+randomInt(360,1050)})
+    }
+    room.botJobs.sort((a,b) => a.at - b.at)
+    return
+  }
   if (gameId === 'tianji') {
     // Schedule once per shared window, including after a restored game.
     // A full table of bots should take no longer than a single opponent.

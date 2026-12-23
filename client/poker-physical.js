@@ -42,6 +42,7 @@ export function stock(ui,card,x,y,w){
 function boardStep(ui,g,index){
   const m=moving(ui)
   if(!m)return 1
+  if(index===4&&m.oldSlots?.get('board:4')?.riverBack)return unit(m.elapsed/285)
   const first=m.deal?0:m.old?.board?.length??g.board.length
   const key='board:'+index
   if(index<first)return cardStep(ui,key)
@@ -63,20 +64,61 @@ export function boardReady(ui,g){
   return !g.board.length||boardStep(ui,g,g.board.length-1)===1
 }
 
+// The deck stays server-side. A drag may lift and tip the back, but even
+// the person opening the river cannot peek at it before the whole table.
+export function riverBack(ui,target,card,local,open,refresh){
+  const {x,y,w,h}=target
+  const t=ui.reducedMotion?0:local.riverPull||0
+  const pose={...target,x:x-3*t,y:y-13*t,lift:t,angle:-.11*t,riverBack:true}
+  place(ui,'board:4',pose,.39*t,null,card)
+  if(!open)return
+  const label='翻开河牌'
+  const width=Math.max(w,42),height=Math.max(h,44)
+  const rect=[x-width/2,y-height/2,width,height]
+  ui.hit(label,...rect,open)
+  if(!ui.drag)return
+  let startX,startY,dragged=false
+  const reset=()=>{local.riverPull=0;refresh()}
+  ui.drag(label,...rect,{
+    silent:true,
+    start(px,py){startX=px;startY=py},
+    move(px,py){
+      if(Math.hypot(px-startX,py-startY)<7&&!dragged)return
+      dragged=true
+      local.riverPull=unit((startY-py)/Math.min(42,h*.64))
+      refresh()
+    },
+    end(px,py){
+      const tapped=!dragged&&Math.hypot(px-startX,py-startY)<7
+      if(tapped||startY-py>=Math.min(21,h*.32))open()
+      else reset()
+    },
+    cancel:reset
+  })
+}
+
 export function community(ui,g,index,target,card){
   const key='board:'+index
+  const m=moving(ui)
+  const before=m?.oldSlots?.get(key)
   const t=boardStep(ui,g,index)
+  const win=!!(ui.showdown?.mask&(1<<index))
+  if(index===4&&before?.riverBack){
+    // Continue from the actual drag pose. Do not deal a second river.
+    const up=before.up+(1-before.up)*t
+    const pose=slide(before,target,t)
+    if(win)pose.y-=Math.min(3,target.w*.08)
+    place(ui,key,pose,up,g.board[index],card,false,win)
+    return
+  }
   if(!t){
     ui.slots?.set(key,{...ui.pokerDeck,up:0,waiting:true})
     return
   }
-  const m=moving(ui)
-  const before=m?.oldSlots?.get(key)
   const shift=before&&!m.deal&&!m.tracks?.has(key)
   const pose=t<1?path(ui.pokerDeck,target,t/.64,index%3-1):
     shift&&m.elapsed<190?slide(before,target,m.elapsed/190):target
   const up=unit((t-.64)/.36)
-  const win=!!(ui.showdown?.mask&(1<<index))
   if(win)pose.y-=Math.min(3,target.w*.08)
   place(ui,key,pose,up,g.board[index],card,false,win)
 }
@@ -91,7 +133,7 @@ export function pocket(ui,g,p,i,target,card,options={}){
   // Other seats disclose a value, never the index of their private card.
   // Keep the exposed card on the same side when both become public.
   const code=mine?p.cards[i]:shown?(i?p.cards.find(c=>c!==shown):shown):p.cards[i]
-  const marked=!!shown&&code===shown
+  const marked=p.tabled||!!shown&&code===shown
   const muck=p.folded&&!review&&(!marked||mine)
   if(muck){
     if(!old||old.folded||!before||!ui.pokerDeck)return
@@ -124,7 +166,7 @@ export function pocket(ui,g,p,i,target,card,options={}){
       const wait=start?0:incomplete?250:before?55:245
       up=unit(start+Math.max(0,elapsed-wait)/240)
     }
-    if(mine&&marked&&!old.shownCard&&visible){
+    if(mine&&marked&&visible&&(p.tabled?!old.tabled:!old.shownCard)){
       const lift=Math.sin(unit(m.elapsed/420)*Math.PI)
       pose={...pose,y:pose.y-7*lift,lift}
     }

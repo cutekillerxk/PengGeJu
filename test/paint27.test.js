@@ -42,6 +42,7 @@ test('看骰计数仅在本人按住期间出现，开盅后八人桌可核对�
   hold.cancel()
   assert.ok(!peek().labels.includes(clue))
   cups.act(game,id,{type:'challenge',round:1},2)
+  for(const p of game.players)if(!p.opened)cups.act(game,p.id,{type:'open',round:1},3)
   assert.ok(render(cups,game,id,local).moving)
   const still=render(cups,game,id,local,{reducedMotion:true})
   assert.ok(!still.moving&&still.height<=514)
@@ -54,6 +55,7 @@ test('叫过 1 后按本点核算，差一颗与刚好够分开显示',()=>{
     if(enough)game.players[0].dice[0]=3
     cups.act(game,game.turnId,{type:'bid',round:1,count:9,face:3},2)
     cups.act(game,game.turnId,{type:'challenge',round:1},3)
+    for(const p of game.players)if(!p.opened)cups.act(game,p.id,{type:'open',round:1},4)
     const {labels,moving}=render(cups,game,'guest',{},{lowFx:true})
     assert.ok(!moving)
     assert.ok(labels.includes(enough?'刚好够':'差 1 颗'))

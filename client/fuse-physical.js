@@ -166,8 +166,10 @@ export function fuseFrame(ui,g,id,visible){
     for(const {from,to,kind,progress,flip,lane,release} of flights){
       // Playing a gift and sending a gift can use two cards of the same
       // kind. Only the one leaving the pointer starts above the table.
-      const source=from===stock||from===pile?current.get(from):
-        release&&was?.get('carry:'+from)||was?.get(from)||seat(from)
+      const source=from===stock&&type==='draw'&&who===id&&was?.get('deckPull')||
+        from===pile&&type==='route'&&who===id&&was?.get('bombPull')||
+        (from===stock||from===pile?current.get(from):
+        release&&was?.get('carry:'+from)||was?.get(from)||seat(from))
       const dest=current.get(to)||seat(to)
       if(!source||!dest)continue
       const start=frame.bottom&&from===stock?{...source,y:source.y+7}:source

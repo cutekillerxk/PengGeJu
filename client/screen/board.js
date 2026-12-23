@@ -1,6 +1,7 @@
 import {drawInk} from '../sketch-ink.js'
+import {hints} from '../../server/games/sketch-signals.js'
 import {appendInk} from '../live-ink.js'
-import {die} from '../dice-art.js'
+import {cup,die} from '../dice-art.js'
 import {$,draw,el,portrait} from './draw.js'
 import {standings,ceremony,ceremonyPages,modeName,planned,stageText,stepText} from './festival.js'
 import {screenEffects} from './effects.js'
@@ -9,7 +10,7 @@ import {gameSpecs} from '../../server/game-specs.js'
 
 export {$}
 const titles=Object.fromEntries(gameSpecs.map(g=>[g.id,g.title]))
-const phases={choose:'选词',draw:'画猜中',show:'开盅',preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',bid:'叫分',play:'出牌',
+const phases={choose:'选词',draw:'画猜中',show:'开盅',preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',runout:'全下比牌',bid:'叫分',play:'出牌',
   reveal:'看词',speak:'发言',vote:'投票',answer:'选答案',predict:'猜多数',result:'本题揭晓',
   route:'放回警报',rescue:'搭档救援',drawn:'摸牌',color:'选色',penalty:'罚摸',uno:'报 UNO',ended:'本局结束'}
 const suitIcons={h:'♥',s:'♠',d:'♦',c:'♣'}
@@ -50,7 +51,7 @@ function badge(game,id,p){
   if(id==='spy')return !p.alive?'已出局':game.phase==='reveal'?(p.confirmed?'看过了':'看词中'):
     game.phase==='vote'?(p.voted?'已投票':'思考中'):game.turnId===p.id?'正在发言':'在场'
   if(id==='dice')return p.points+' 分'+(game.result?.winnerId===p.id?' · 本轮胜':'')
-  if(id==='sketch')return p.score+' 分 · '+(end?'猜中 '+p.hits+' 题':p.solved?'猜中了':p.id===game.turnId?'画手':'猜词')
+  if(id==='sketch')return p.score+' 分 · '+(end?'猜中 '+p.hits+' 题':p.order?'第 '+p.order+' 个猜中':p.solved?'猜中了':p.id===game.turnId?'画手':'猜词')
   if(id==='sync')return end?'猜中 '+p.hits+' 题':game.phase==='result'?'已揭晓':p.done?'已提交':'思考中'
   if(id==='fuse')return p.team+' 队 · '+(!p.alive?'已出局':p.count+' 张')
   if(id==='ddz')return game.phase==='bid'?(p.bid==null?'等待叫分':p.bid?p.bid+' 分':'不叫'):
@@ -159,25 +160,36 @@ function center(room){
     canvas.id='public-sheet'
     paintSheet(canvas,g.ink)
     const clue=g.word?'答案 · '+g.word:[g.category,g.length+' 个字'].join(' · ')
-    return el('middle sketch-stage',canvas,el('hint',clue+'　'+g.players.filter(p=>p.solved).length+' 人猜中'))
+    const label=el('hint',clue+'　'+g.players.filter(p=>p.solved).length+' 人猜中'+(g.badgeCount?'　'+g.badgeCount+' 枚徽章':''))
+    if(g.hint){
+      const note=document.createElement('span')
+      note.id='artist-note'
+      note.textContent='　画手说「'+hints[g.hint.index]+'」'
+      label.append(note)
+    }
+    return el('middle sketch-stage',canvas,label)
   }
   if(id==='dice'){
     const {bid,result}=g
+    const opening=g.phase==='uncup'
     if(!bid)return el('middle',el('prompt','准备起叫'),el('hint','每人 5 颗 · 1 点可作万能'))
     const canvas=draw(document.createElement('canvas'),106,106,ui=>die(ui,53,53,68,bid.face,{angle:-.09}))
     const summary=result?'实有 '+result.actual+' 颗 · '+who(result.winnerId)+' 赢得本轮':
+      opening?who(g.challengerId)+' 开盅 · '+(g.wild?'1 点万能':'1 只算 1'):
       who(bid.id)+' 叫了 '+bid.count+' 颗 '+bid.face+' 点'
-    const detail=result?el('cup-row',...g.players.map(p=>{
-      const row=draw(document.createElement('canvas'),114,28,ui=>p.dice.forEach((value,i)=>
+    const detail=result||opening?el('cup-row',...g.players.map(p=>{
+      const row=draw(document.createElement('canvas'),114,28,ui=>!p.dice?cup(ui,57,14,24,0,0):p.dice.forEach((value,i)=>
         die(ui,12+i*22.5,13,18,value,{flat:true,selected:value===bid.face||value===1&&g.wild})))
       return el('cup-info',el('cup-name',p.name),row)
     })):el('hint',g.wild?'1 点可作万能 · 加叫或开盅':'已叫过 1 点 · 只数本点')
-    return el('middle'+(result?' opened':''),el('hint',summary),
-      el('pot dice-bid',canvas,el('pot-num','× '+bid.count)),detail)
+    return el('middle'+(result||opening?' opened':''),el('hint',summary),
+      el('pot dice-bid',canvas,el('pot-num',opening?'已中 '+g.openCount+' / '+bid.count+' 颗':'× '+bid.count)),detail)
   }
   if(id==='poker'){
+    const hint=g.phase==='runout'?'全下比牌　·　在局玩家可开'+(g.board.length===4?'河牌':g.board.length?'转牌':'翻牌'):
+      '盲注 '+g.smallBlind+' / '+g.bigBlind+'　·　本轮下注 '+g.currentBet
     const board=el('middle',el('pot',el('chip','★'),'底池',el('pot-num',g.pot)),
-      cards(g.board,5),el('hint','盲注 '+g.smallBlind+' / '+g.bigBlind+'　·　本轮下注 '+g.currentBet))
+      cards(g.board,5),el('hint',hint))
     return board
   }
   if(id==='ddz'){
@@ -228,7 +240,7 @@ function table(room){
   ps.forEach((p,i)=>(i<Math.ceil(ps.length/2)?left:right).append(seat(room,p,turn)))
   const phase=!g?'候场':id==='tianji'&&!ended?g.phase==='arrange'?'排牌中':
     lanes[currentLane(g)]+'　'+g.laneValues[currentLane(g)]+' 分':
-    id==='dice'&&g.phase==='bid'?'叫点':phases[g.phase]||'进行中'
+    id==='dice'&&g.phase==='uncup'?'开盅中':id==='dice'&&g.phase==='bid'?'叫点':phases[g.phase]||'进行中'
   const sub=id==='dice'&&g?'第 '+g.round+' / '+g.total+' 轮':(id==='sync'||id==='sketch')&&g?'第 '+g.round+' / '+g.total+' 题':g?'第 '+(room.partyCount+(ended?0:1)||1)+' 局':'已玩 '+room.partyCount+' 局'
   const top=el('heading',el('subject',titles[id]),el('phase',phase),el('sub',sub))
   const bottom=el('focus')
@@ -242,6 +254,7 @@ function table(room){
   }else if(!g)bottom.append(el('focus-text',room.next?.open?'手机投票中':'等待房主开局'))
   else{
     const text=id==='tianji'?raceProgress(g):player?(id==='spy'?'请发言':g.phase==='rescue'?'等待救援':'轮到')+'　'+player.name:
+      id==='dice'&&g.phase==='uncup'?'已开　'+ps.filter(p=>p.dice).length+' / '+ps.length+' 盅':
       id==='sync'&&g.phase!=='result'?'已提交　'+ps.filter(p=>p.done).length+' / '+ps.length:phase
     bottom.append(el('focus-text',text))
     if(g.deadline&&g.phase!=='scored')bottom.append(clock())
@@ -280,6 +293,7 @@ export function start(){
   let room,skew=0,index=0,last='',nextAt=0,view='',frames=[],pages=0
   function tick(){
     const clock=$('clock'), g=room?.game
+    if(g?.hint&&room.gameId==='sketch'&&g.hint.until<=Date.now()+skew)$('artist-note')?.remove()
     if(!clock||!g)return
     const end=Math.min(g.deadline,g.roundEnd||Infinity)
     const ms=Math.max(0,end-Date.now()-skew)

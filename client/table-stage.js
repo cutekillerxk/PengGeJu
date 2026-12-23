@@ -91,16 +91,19 @@ function tokens(ui,point,e,t){
   const {ctx,dot,line}=ui
   const pay=e.kind==='pot'
   const shove=e.kind==='shove'
-  const count=ui.lowFx?3:shove?11:Math.min(pay?8:6,Math.max(2,Math.ceil(Math.log2(1+e.amount)/2)))
+  const stacked=shove&&!ui.lowFx
+  const count=ui.lowFx?3:stacked?11:Math.min(pay?8:6,Math.max(2,Math.ceil(Math.log2(1+e.amount)/2)))
   for(let i=0;i<count;i++){
-    const {x,y,angle,lift,u}=tokenPose(pay?pile:point,pay?point:pile,t,i,count)
+    // Three short stacks move together and converge at the actual pot.
+    const lane=stacked?i%3:i,level=stacked?Math.floor(i/3):0
+    const {x,y,angle,lift,u}=tokenPose(pay?pile:point,pay?point:pile,t,lane,stacked?3:count)
     if(!u||u===1)continue
     ctx.save()
     const arc=4*u*(1-u)
-    ctx.translate(x+(shove?((i%3)-1)*15*arc:0),y+(shove?(i%4)*3*arc:0))
+    ctx.translate(x+(stacked?(lane-1)*16*arc:0),y-level*4.4*arc)
     ctx.globalAlpha*=Math.min(1,u*8,(1-u)*8)
-    dot(1,3+lift*.34,6,'#08182b4f')
-    ctx.scale(1,1-.44*Math.sin(Math.PI*u))
+    if(!level)dot(1,3+lift*.34,6,'#08182b4f')
+    ctx.scale(1,1-(stacked?.5:.44)*Math.sin(Math.PI*u))
     ctx.rotate(angle)
     const color=pay?yellow:['#ff785f','#71ddcd',yellow][i%3]
     dot(0,0,8.2,color,ink,1.2)
@@ -109,6 +112,13 @@ function tokens(ui,point,e,t){
       ctx.rotate(Math.PI/3)
     }
     dot(0,0,4,null,'#563c375e',1)
+    ctx.restore()
+  }
+  if(stacked&&t>.7){
+    const progress=(t-.7)/.3
+    ctx.save()
+    ctx.globalAlpha*=1-progress
+    dot(pile.x,pile.y,10+progress*17,null,yellow,2)
     ctx.restore()
   }
 }

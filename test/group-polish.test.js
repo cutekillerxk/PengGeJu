@@ -13,8 +13,8 @@ const people=n=>Array.from({length:n},(_,i)=>({
 }))
 
 // 320 × 568 phone, after outer margins and a single table header.
-function render(draw,g,local={},id='p0'){
-  const labels=[],clocks=[],actions=[]
+function render(draw,g,local={},id='p0',options={}){
+  const labels=[],clocks=[],actions=[],gestures=new Map()
   const ctx=new Proxy({
     globalAlpha:1,fillText:t=>labels.push(t),
     measureText(t){
@@ -23,7 +23,8 @@ function render(draw,g,local={},id='p0'){
     }
   },{get:(obj,key)=>obj[key]??noop})
   const ui=Object.assign(painter(ctx,{}),{
-    width:296,height:514,now:10,seat:noop,drag:noop,tween:1,reducedMotion:true,
+    width:296,height:514,now:10,seat:noop,tween:1,reducedMotion:true,...options,
+    drag(label,x,y,w,h,handler){gestures.set(label,handler)},
     clock:{active:true},actionClock:(x,y,w,h)=>clocks.push({y,h})
   })
   const game={match:1,deadline:18000,round:1,total:5,winnerIds:[],...g}
@@ -36,8 +37,55 @@ function render(draw,g,local={},id='p0'){
     assert.ok(clocks[0].y+clocks[0].h<=t.y)
     assert.ok(t.y+t.h<=ui.height,label+' 超出首屏')
   }
-  return {labels,buttons,actions,check}
+  return {labels,buttons,actions,check,gestures}
 }
+
+test('卧底按住查看离开立即盖词，结束可手翻身份或自动揭晓，不阻止结算',()=>{
+  const players=people(3)
+  const g={phase:'reveal',players,spyCount:1,word:'保密词',turnId:null,candidateIds:players.map(p=>p.id)}
+  const local={}
+  const press=render(spy,g,local).gestures.get('查看我的词语')
+  press.start()
+  assert.ok(render(spy,g,local).labels.includes(g.word))
+  press.move(0,0)
+  assert.ok(!render(spy,g,local).labels.includes(g.word))
+  press.cancel()
+  const show=(now)=>render(spy,g,local,'p0',{now,reducedMotion:false})
+  for(const tap of [false,true]){
+    g.phase='vote'
+    show(0)
+    Object.assign(g,{phase:'ended',winner:'civilian',spyWord:'甲',civilianWord:'乙',message:'投票结束'})
+    const covered=show(100)
+    assert.ok(covered.buttons.has('翻开身份牌'))
+    assert.ok(!covered.labels.includes('甲'))
+    if(tap)covered.buttons.get('翻开身份牌').fn()
+    const revealed=show(tap?620:2200)
+    assert.ok(revealed.labels.includes('甲'))
+    assert.deepEqual(revealed.actions,[])
+  }
+})
+
+test('默契全员预测完可主动开票，下一题始终可点，匿名局不暴露同答案的玩家',()=>{
+  for(const anonymous of [false,true]){
+    const players=people(3)
+    const g={phase:'result',mode:'poll',anonymous,players,question:'选哪个',options:['甲','乙'],
+      mine:{answer:0,guess:0},result:{votes:3,counts:[2,1],leading:[0]}}
+    if(!anonymous)players.forEach((p,i)=>p.answer=i%2)
+    const local={}
+    const show=now=>render(sync,g,local,'p0',{now,reducedMotion:false,motion:{old:{phase:'predict'},elapsed:now}})
+    const start=show(0)
+    assert.ok(start.buttons.has('下一题'))
+    start.buttons.get('揭晓票数').fn()
+    const revealed=show(640)
+    assert.ok(revealed.labels.includes('2 票'))
+    assert.equal(revealed.buttons.has('查看 A 的同桌'),!anonymous)
+    assert.deepEqual(start.actions,[])
+    revealed.buttons.get('下一题').fn()
+    assert.deepEqual(revealed.actions,[{type:'result',round:1}])
+    const pending=render(sync,g,{},'p0',{now:0,reducedMotion:false,motion:{old:{phase:'predict'}}})
+    assert.ok(pending.buttons.has('揭晓票数'))
+  }
+})
 
 test('多人投票保留同前缀昵称的尾字，选中后才可确认，词语始终盖住',()=>{
   const players=people(12)

@@ -1,11 +1,13 @@
 import {ink,yellow,white,muted} from './draw.js'
 import {colors,point,pen,maxChunk,undoInk,canAppend} from '../server/games/sketch-ink.js'
 import {drawInk} from './sketch-ink.js'
+import {hints,badges} from '../server/games/sketch-signals.js'
 
 export const sketchRules=[
   '每个人轮流画一次。画手有 12 秒从三个词中挑一个，超时自动选第一个。请保密，不写字、不说出答案。',
   '画手有 60 秒作画。其他人根据画面、类别和字数输入答案。答错可以再猜，只有自己看到反馈。猜不出可以放弃本题。',
   '第一个猜对得 3 分，其余猜对各得 2 分。每有一人猜对，画手加 1 分。全员猜对或放弃后提前揭晓。',
+  '画手落笔后可发预设提示。揭晓时点一枚徽章送给画手，也可直接下一题。徽章只评作品，不加分。',
   '总分最高者各记 1 分战绩，允许并列。整局无人猜中则不计战绩。'
 ]
 export const sketchSoloRules=[
@@ -211,12 +213,21 @@ function controls(ui,s,g,act,refresh){
       {disabled:!!(s.queue.length||s.sent)})
     text('自由练习 · 示范画手不会识图或评分',w/2,y+64,13,muted,600,'center',w-12)
     y+=85
-  }else{
-    const first=firstSolver(g)
-    const note=s.full?'画板已满，请撤销或清空':first?
-      shortName(first)+' 最先猜中':'只画图，不说答案 · 每人猜中加 1 分'
-    text(note,w/2,y+9,13,first?deep:muted,first?800:600,'center',w-12)
+  }else if(!g.ink||s.full){
+    text(s.full?'画板已满，请撤销或清空':'落笔后可发提示 · 不写字、不说答案',w/2,y+9,13,muted,700,'center',w-12)
     y+=28
+  }else{
+    const showing=g.hint?.until>ui.now
+    const cell=(w-60)/hints.length
+    text('提示',4,y+17,14,deep,800)
+    hints.forEach((label,index)=>{
+      const x=44+index*(cell+6),active=showing&&g.hint.index===index
+      if(showing){
+        box(x,y,cell,34,11,active?mint:'#ece9e0',null)
+        text(active?'已发 · '+label:label,x+cell/2,y+17,13,active?deep:muted,800,'center',cell-8)
+      }else button(label,x,y,cell,34,()=>act({type:'hint',round:g.round,index}),white,{size:14})
+    })
+    y+=47
   }
   return y
 }
@@ -296,8 +307,11 @@ function audience(ui,g,me,local,y,act,a){
   if(!me)return y+7
   if(me.done){
     const status=me.solved?'先保密，等大家一起揭晓':'已放弃本题'
-    box(4,y,w-11,45,12,me?.solved?mint:cream,null)
-    text(status,w/2,y+22,16,ink,800,'center')
+    const respond=me.solved&&ui.allowReact&&!g.solo
+    const width=respond?w-126:w-11
+    box(4,y,width,45,12,me.solved?mint:cream,null)
+    text(respond?'猜中啦，先保密':status,4+width/2,y+22,respond?14:16,ink,800,'center',width-10)
+    if(respond)button('夸夸画手',w-112,y,105,44,()=>a.react(g.turnId),yellow,{size:15})
     return y+58
   }else{
     const ask=s.passUntil>ui.now
@@ -316,8 +330,54 @@ function audience(ui,g,me,local,y,act,a){
   const first=firstSolver(g)
   const hint=g.solo?'示范画手正在逐笔作画':
     first?shortName(first)+' 最先猜中 · 其他人猜中得 2 分':'答错可再猜 · 第一个猜对得 3 分'
-  text(hint,w/2,y+69,13,muted,700,'center',w-12)
+  const message=g.hint?.until>ui.now?hints[g.hint.index]:null
+  if(message)box(4,y+55,w-11,27,13,mint,null)
+  text(message?'画手说「'+message+'」':hint,w/2,y+69,message?15:13,message?deep:muted,700,'center',w-12)
   return y+91
+}
+
+function awards(ui,g,me,myPen,y,act){
+  if(!g.badges)return y
+  const {width:w,button,box,text}=ui
+  const available=me&&!me.done&&!myPen&&g.myBadge==null
+  const step=(w-4)/badges.length
+  badges.forEach((label,index)=>{
+    const count=g.badges[index],mine=index===g.myBadge
+    const left=4+index*step,width=step-7
+    if(available){
+      button(label+(count?' '+count:''),left,y,width,36,()=>act({type:'badge',index,round:g.round}),
+        [cream,mint,'#e8deff'][index],{size:w<345?12:14})
+    }else{
+      box(left,y,width,36,12,mine?deep:count?mint:'#eeeae5',null)
+      text(label+' '+count,left+width/2,y+18,w<345?12:14,mine?white:count?deep:muted,800,'center',width-6)
+    }
+  })
+  return y+47
+}
+
+function gallery(ui,g,local,refresh){
+  const {width:w,box,text,hit}=ui
+  const {artist,round,ink:sheet,votes,badges:counts}=g.featured
+  const author=g.players.find(p=>p.id===artist)
+  const open=!!local.showPiece&&!!sheet
+  const width=Math.min(w-40,340),h=width*.75,x=(w-width)/2
+  const extra=open?h+20:0
+  box(4,120,w-11,68+extra,16,cream,ink,1.8,2)
+  text('人气作品 · 第 '+round+' 题 · '+shortName(author),16,139,15,ink,900,'left',w-96)
+  const prizes=badges.filter((_,i)=>counts[i]===Math.max(...counts))
+  text(votes+' 枚徽章 · '+prizes.join(' / '),16,168,13,deep,700,'left',w-85)
+  if(sheet){
+    text(open?'收起':'看画',w-42,153,15,deep,800,'center')
+    hit(open?'收起人气作品':'查看人气作品',4,120,w-11,68+extra,()=>{
+      local.showPiece=!open
+      refresh()
+    })
+    if(open){
+      box(x,190,width,h,3,white,null)
+      drawInk(ui.ctx,sheet,x,190,width,h)
+    }
+  }
+  return 201+extra
 }
 
 function seats(ui,g,id,y,a){
@@ -329,7 +389,8 @@ function seats(ui,g,id,y,a){
     const x=4+i%cols*cell,top=y+Math.floor(i/cols)*54
     const artist=p.id===g.turnId,won=end&&g.winnerIds.includes(p.id)
     const title=(p.id===id?'我 · ':'')+p.name
-    const role=artist?'画手':p.solved?p.gain===3?'最先猜中':'猜中':p.passed?'放弃':p.bot?'示范':reveal?'未猜中':g.phase==='choose'?'等选词':'猜词中'
+    const role=artist?'画手':p.solved?reveal&&p.order?'第 '+p.order+' 个猜中':p.gain===3?'最先猜中':'猜中':
+      p.passed?'放弃':p.bot?'示范':reveal?'未猜中':g.phase==='choose'?'等选词':'猜词中'
     const note=end?(won?'优胜 · ':'')+(p.bot?'示范画手':'猜中 '+p.hits+' 题'):role+(p.gain?' +'+p.gain:'')
     box(x,top,cell-7,47,12,won?yellow:!end&&artist?cream:p.solved&&!end?'#d5f7ea':'#f1eee9',null)
     avatar(p.avatar,x+21,top+24,29,won||p.solved?'happy':undefined,p.id)
@@ -356,7 +417,7 @@ export function sketch(ui,g,id,act,local,refresh,a){
     box(4,8,w-11,94,18,me&&g.winnerIds.includes(id)?yellow:mint,ink,2.2,3)
     text(title,20,37,22,ink,900)
     text(g.voided?'本局不计战绩':me?'你共猜中 '+me.hits+' 题 · 累计 '+me.score+' 分':'共 '+g.total+' 题',20,75,15,deep,700)
-    return seats(ui,g,id,120,a)
+    return seats(ui,g,id,g.featured?gallery(ui,g,local,refresh):120,a)
   }
   box(4,5,89,28,14,ink,null)
   text('第 '+g.round+' / '+g.total+' 题',48,19,13,white,800,'center')
@@ -381,11 +442,13 @@ export function sketch(ui,g,id,act,local,refresh,a){
   let y=board(ui,g,id,me,myPen,local,refresh,a)
   const seconds=Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   if(g.phase==='result'){
+    y=awards(ui,g,me,myPen,y,act)
     if(me&&!me.done){
       button(g.round===g.total?'查看结果':'下一题',4,y,w-11,44,()=>act({type:'result',round:g.round}),yellow)
       y+=56
     }
-    text(seconds+' 秒后自动继续',w/2,y+10,14,deep,700,'center')
+    const note=g.badges?(me&&!myPen&&!me.done?(g.myBadge==null?'可选一枚徽章送画手':'已送出'+badges[g.myBadge]):'作品徽章')+' · ':''
+    text(note+seconds+' 秒后自动继续',w/2,y+10,14,deep,700,'center',w-12)
     y+=32
   }else{
     if(me&&!me.done)ui.actionClock(4,y,w-11,36,{label:myPen?'画出这个词':'输入你猜到的词'})

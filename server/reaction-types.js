@@ -28,7 +28,7 @@ function regularTurn({gameId,game},includeBids=false){
 // Lobby and end-of-game reactions use the existing full menu for everyone.
 export function canSpectateReact(room){
   if(!room.game||room.game.voided)return false
-  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&room.gameId==='dice'&&room.game.phase==='show')return true
+  if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&room.gameId==='dice'&&['show','uncup'].includes(room.game.phase))return true
   if((typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&room.gameId==='tianji')return room.game.phase==='show'
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&room.gameId==='sketch')return room.game.phase==='result'
   if((typeof ENABLE_SYNC==='undefined'||ENABLE_SYNC)&&room.gameId==='sync')return room.game.phase==='result'
@@ -50,12 +50,16 @@ export function nudgeTarget(room,meId,now){
 // A short simultaneous reveal has no single turn owner. Never inspect hands.
 export function raceNudgeTarget(room,meId,targetId,now){
   const g=room.game
-  if(room.gameId!=='tianji'||g?.phase!=='show'||g.voided||meId===targetId||
+  const cups=(typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&room.gameId==='dice'&&g?.phase==='uncup'
+  const lanes=(typeof ENABLE_TIANJI==='undefined'||ENABLE_TIANJI)&&room.gameId==='tianji'&&g?.phase==='show'
+  if(!(cups||lanes)||g.voided||meId===targetId||
     !(g.deadline-now>1000&&now-(g.deadline-g.clockMs)>=1100))return null
   const seated=id=>room.players.find(p=>p.id===id&&!p.bot&&
     (room.seats ? room.seats.has(id)&&p.client?.readyState===1 : p.playing&&p.online))
-  if(!seated(meId)||g.players.find(p=>p.id===meId)?.lanes?.length!==g.revealed+1||
-    g.players.find(p=>p.id===targetId)?.lanes?.length!==g.revealed)return null
+  const me=g.players.find(p=>p.id===meId),target=g.players.find(p=>p.id===targetId)
+  if(!seated(meId)||!me||!target)return null
+  if(cups ? !me.opened||target.opened :
+    me.lanes?.length!==g.revealed+1||target.lanes?.length!==g.revealed)return null
   return seated(targetId)??null
 }
 

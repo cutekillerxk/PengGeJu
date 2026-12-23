@@ -10,7 +10,8 @@ function task(id,g){
     return [45,'排好六张牌','后自动锁定','已按当前排法锁定']
   }
   if((typeof ENABLE_DICE==='undefined'||ENABLE_DICE)&&id==='dice'){
-    if(g.phase==='show')return [8,'查看开盅结果','后进入下轮','']
+    if(g.phase==='uncup')return [7,'打开你的骰盅','后自动开盅','已自动开盅']
+    if(g.phase==='show')return [1,'查看开盅结果','后进入下轮','']
     return [20,g.bid?'加叫或开盅':'轮到你起叫',g.bid?'后自动开盅':'后自动起叫',g.bid?'已自动开盅':'已自动起叫']
   }
   if((typeof ENABLE_SKETCH==='undefined'||ENABLE_SKETCH)&&id==='sketch'){
@@ -51,7 +52,7 @@ function task(id,g){
 }
 
 export function turnClock(id,g,me,now){
-  if(!g?.deadline||g.phase==='ended')return null
+  if(!g?.deadline||g.phase==='ended'||g.phase==='runout')return null
   const seat=g.players.find(p=>p.id===me)
   const optional=!!(seat&&g.canCatch)
   const due=!!seat&&!!owesAction(g,me)

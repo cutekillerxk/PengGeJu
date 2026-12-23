@@ -86,6 +86,17 @@ cheer.textContent='喝彩'
 cheer.title='演示三位朋友给全桌加油'
 select.after(gift,cheer)
 let timer,example,serial=0
+function diceFrame(room,opened=1,started=Date.now()){
+  const dice=[[2,5,5,4,6],[3,1,4,6,3],[5,2,1,5,3],[3,1,5,6,4]]
+  const now=Date.now(),done=opened===dice.length
+  const players=room.game.players.map((p,i)=>[1,3,2,0].indexOf(i)>=opened?p:
+    {...p,dice:dice[i],points:done?[2,-1,0,-1][i]:p.points})
+  const game={...room.game,seq:1+opened,players,turnId:null,challengerId:'1',
+    phase:done?'show':'uncup',clockMs:done?950:7000,deadline:done?now+950:started+7000,
+    openCount:[0,1,3,6,8][opened],result:done?{winnerId:'0',loserId:'1',challengerId:'1',actual:8}:null}
+  render({now,room:{...room,game}})
+  example=setTimeout(done?show:()=>diceFrame(room,opened+1,started),done?950:940)
+}
 function show(){
   clearTimeout(timer)
   clearTimeout(example)
@@ -121,11 +132,7 @@ function show(){
       next.players[1].count=3
       next.turnId='2'
     }
-    if(id==='dice'){
-      Object.assign(next,{phase:'show',turnId:null,result:{winnerId:'0',loserId:'1',challengerId:'1',actual:8}})
-      next.players.forEach((p,i)=>Object.assign(p,{points:[2,-1,0,-1][i],
-        dice:[[2,5,5,4,6],[3,1,4,6,3],[5,2,1,5,3],[3,1,5,6,4]][i]}))
-    }
+    if(id==='dice')return diceFrame(room)
     if(id==='sketch'){
       next.ink=examples['雪人'].join('')
       next.players[0].solved=true

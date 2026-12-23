@@ -1,5 +1,5 @@
 import { gifts, socialKind, reactionCooldown, replies, offerDuration, responseCooldown, spectatorCooldown, spectatorKinds } from '../server/reaction-types.js'
-import {canCheer,echoPrompt,publicPlay,recentPlay,reminderTarget,spectating} from './live-interaction.js'
+import {canCheer,echoPrompt,playPraise,publicPlay,recentPlay,reminderTarget,spectating} from './live-interaction.js'
 import { drawFlight, drawGift, drawPair } from './gift-art.js'
 import { persona } from '../server/bot-traits.js'
 import {ink, muted, white, yellow} from './draw.js'
@@ -119,6 +119,7 @@ function quickButton(ui,s,a,h,prompt) {
   const mid=h/2, x=w-182
   const cooling=Date.now()-(s.lastReaction??0)<(spectating(s)?spectatorCooldown:reactionCooldown)
   const {label,kind,target}=prompt
+  const response=!prompt.echo&&!spectating(s)&&playPraise(recentPlay(s,Date.now()),target?.id)
   box(x,mid-14,54,28,14,cooling?'#cbf3df':kind==='nice'?'#ffe397':'#ddf4ec',null)
   if(cooling)icon('check',x+27,mid,18,'#157757')
   else if(prompt.echo){
@@ -126,12 +127,12 @@ function quickButton(ui,s,a,h,prompt) {
     text('+1',x+38,mid,15,ink,900,'center')
   }else if(target){
     avatar(target.avatar,x+15,mid,21)
-    text('赞',x+39,mid,13,ink,900,'center')
+    text(response?.[0]||'赞',x+39,mid,response?11:13,ink,900,'center')
   }else{
     icon('spark',x+12,mid,12,kind==='nice'?'#fffef2':'#ffcf4c')
     text(label,x+34,mid,13,ink,800,'center')
   }
-  if(!cooling)hit(label,x-3,0,60,h,()=>sendReaction(s,a,kind,target?.id))
+  if(!cooling)hit(label,x-3,0,60,h,()=>sendReaction(s,a,kind,target?.id,!!response))
 }
 
 // Offers live on the transient event, never in persistent account or seat
@@ -175,7 +176,7 @@ function replyButton(ui,s,a,h,{e,p}){
   })
 }
 
-export function sendReaction(s,a,kind,targetId) {
+export function sendReaction(s,a,kind,targetId,ack=false) {
   const now=Date.now(),watch=spectating(s)
   if(watch&&(!canCheer(s)||targetId!=null||!spectatorKinds.includes(kind)))return a.toast('此时请安静观战')
   const cooldown=watch?spectatorCooldown:reactionCooldown
@@ -184,7 +185,7 @@ export function sendReaction(s,a,kind,targetId) {
   s.echo=null
   const serial=s.room.serial==null?{}:{serial:s.room.serial}
   const offer=replies[kind]?{offer:true}:{}
-  a.send({type:'react',kind,targetId:targetId??null,...serial,...offer})
+  a.send({type:'react',kind,targetId:targetId??null,...serial,...offer,...(ack?{ack:true}:{})})
   a.refresh()
   // The next hand can start while the cool-down is still active.
   setTimeout(a.refresh,cooldown+20)
@@ -209,7 +210,8 @@ export function header(ui,s,a,h){
   // strip. Keep its previous one-tap, table-wide cheer.
   const practiceEnd=g?.phase==='ended'&&!room.settling&&!s.offline&&
     room.players.some(p=>p.bot)&&room.players.every(p=>p.bot||p.id===session.id)
-  const suggested=!reply&&(g?.phase!=='ended'||practiceEnd)&&(ui.allowReact||audience)&&!s.quiet&&w>=234+chars*15&&
+  const prompting=s.reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)
+  const suggested=!prompting&&!reply&&(g?.phase!=='ended'||practiceEnd)&&(ui.allowReact||audience)&&!s.quiet&&w>=234+chars*15&&
     (echoPrompt(s,now)||quickReaction(room,session.id,audience?null:recent))
   // Leave the player's own decision uncluttered. An actual invitation,
   // last-play acknowledgement or +1 can still take this space.
@@ -228,10 +230,10 @@ export function header(ui,s,a,h){
     icon('spark',start+15,y,15,'#8366de')
     text('聚会模式',start+28,y,14,'#514080',800)
     hit('聚会模式',start,1,width,h-2,()=>a.open('festival'))
-  }else if(reminder?.until>now&&!s.quiet&&!s.modal&&(!ui.clock?.active||ui.clock.seconds>3)){
+  }else if(prompting){
     box(36,y-16,edge-36,32,15,reminder.sent?'#c1f3dc':'#ffe17b',null)
     ui.avatar(reminder.avatar,52,y,24)
-    const copy=reminder.race?(reminder.sent?'已催 '+reminder.name:reminder.name+' 催牌啦'):
+    const copy=reminder.race?(reminder.sent?'已催 '+reminder.name:reminder.name+(reminder.cups?' 喊你开盅':' 催牌啦')):
       reminder.sent?'已提醒 '+reminder.name:reminder.name+' 提醒你'
     text(copy,70,y,13,ink,800,'left',edge-78)
   }else{
@@ -551,7 +553,7 @@ export function reactions(ui,s,width,height,time,reduce){
     box(x,y,bw,45,20,ink,'#ffdf8d',2,2)
     face(ui,m.kind,x+25,y+22,15+bounce*3)
     text(to?'送给 '+to.name:'全桌一起',x+48,y+13,11,'#f7e8ca',700,'left',bw-107)
-    text(preset[1],x+48,y+30,14,white,900,'left',bw-106)
+    text(m.praise||preset[1],x+48,y+30,14,white,900,'left',bw-106)
     box(x+bw-54,y+6,48,33,15,yellow,null)
     text(m.count+' 人',x+bw-30,y+23,15,ink,900,'center',42)
     for(const d of [-1,1])ui.icon('spark',x+25+d*(15+bounce*4),y+22+d*10,8+bounce*4,white)
@@ -559,7 +561,7 @@ export function reactions(ui,s,width,height,time,reduce){
     box(x,y,bw,48,15,white,ink,1.5,2)
     face(ui,m.kind,x+25,y+24,16)
     text(phrase,x+49,y+13,11,muted,600,'left',bw-57)
-    text(preset[1],x+49,y+32,15,ink,900,'left',bw-56)
+    text(m.praise||preset[1],x+49,y+32,15,ink,900,'left',bw-56)
   }
   ctx.restore()
   return moving

@@ -303,6 +303,7 @@ test('骰子和画猜连续赛程分别记录本局分与战绩，跨轮重启�
     // 玩家 0 不论先后手都赢，有一次或两次开盅识破吹牛。
     t.act('bid',{face:g.turnId===champion?5:4,count:3})
     t.act('challenge')
+    t.act('open',{},g.bid.id)
     if(n<2)t.timeout()
   }
   const dice=t.finish()

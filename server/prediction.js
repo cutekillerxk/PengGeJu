@@ -13,7 +13,8 @@ function eligible(room, p) {
 
 // Lock guesses before the first card is shown. Existing picks stay visible
 // to their owners through the remaining lanes and settle at the end.
-const open = ({gameId, game}) => gameId === 'tianji' ? game.phase === 'arrange' && !game.revealed : game.phase !== 'ended'
+const open = ({gameId, game}) => gameId === 'tianji' ? game.phase === 'arrange' && !game.revealed :
+  game.phase !== 'ended' && !(gameId === 'poker' && game.phase === 'runout')
 
 function options({ gameId, game }) {
   if (gameId === 'ddz') return [{ id:'landlord', label:'地主' }, { id:'farmers', label:'农民' }]

@@ -212,7 +212,8 @@ async function testUno(host, guest, code) {
   await host.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
   await tap(host, '开始游戏')
   const [first, second] = await Promise.all([host, guest].map(async page => {
-    await page.waitForFunction(() => mock.room.game && mock.labels.some(t => t.label === '摸牌堆'))
+    await page.waitForFunction(() => mock.room.game &&
+      mock.labels.some(t => ['摸牌堆','下拉摸牌','滑动选色'].includes(t.label)))
     const game = await page.evaluate(() => mock.room.game)
     const { mode, challenge, timed } = game
     assert.deepEqual({ mode, challenge, timed }, rules)

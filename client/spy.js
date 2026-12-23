@@ -1,4 +1,4 @@
-import {ballot,revealTime} from './poll-effects.js'
+import {ballot} from './poll-effects.js'
 import {dealAt,paintCard,path} from './physical.js'
 
 const INK = '#151933'
@@ -100,11 +100,26 @@ function privateCard(ui,g,id,local,refresh,x,y,w,h,draw){
     else if(t<1)ui.spyFlights.push(paint)
     else paint()
   }
-  ui.hit(open?'盖住词语':'查看我的词语',x,y,w,h,()=>{
-    local.peek=!open
-    local.spyFlip={at:ui.now,start:t,open:local.peek}
+  const label=open?'盖住词语':'查看我的词语'
+  function setPeek(value){
+    local.peek=value
+    local.spyFlip={at:ui.now,start:t,open:value}
     refresh()
-  })
+  }
+  // Keyboard and quick taps still toggle. A sustained press is a private
+  // peek: cover on release, cancellation or leaving the bounds.
+  ui.hit(label,x,y,w,h,()=>setPeek(!open))
+  if(!open&&ui.drag){
+    let started,inside
+    const cover=()=>{inside=false;setPeek(false)}
+    const outside=(px,py)=>px<x||px>x+w||py<y||py>y+h
+    ui.drag(label,x,y,w,h,{
+      start(){started=Date.now();inside=true;setPeek(true)},
+      move(px,py){if(inside&&outside(px,py))cover()},
+      end(px,py){if(!inside||outside(px,py)||Date.now()-started>=300)cover()},
+      cancel:cover
+    })
+  }
 }
 
 function wordCard(ui, g, me, local, refresh, x, y, w, h) {
@@ -118,15 +133,15 @@ function wordCard(ui, g, me, local, refresh, x, y, w, h) {
       detective(ui.ctx,x+52,y+51,peek)
       ui.text('我的词卡',x+99,y+22,12,peek?'#704007':'#c4c1ff',700)
       if(peek)wordText(ui,g.word,x+98,y+52,25,w-114,'left')
-      else ui.text('轻触查看',x+98,y+52,25,fg,900)
-      ui.text(peek?'再点一次盖住':tip||'请避开旁人的视线',x+99,y+80,12,fg,600)
+      else ui.text('按住看词',x+98,y+52,25,fg,900)
+      ui.text(peek?'松手或再点盖住':tip||'也可轻点翻开',x+99,y+80,12,fg,600)
       return
     }
     ui.box(x,y,w,h,22,peek?'#ffdd7d':'#5832a8',null)
     if(peek){
       ui.text('我的词语',x+w/2,y+33,15,'#704007',700,'center')
       wordText(ui,g.word,x+w/2,y+h*.49,38,w-36)
-      ui.text('点击盖住词卡',x+w/2,y+h-30,14,INK,600,'center')
+      ui.text('松手或再点盖住',x+w/2,y+h-30,14,INK,600,'center')
       for(const side of [-1,1])ui.icon('spark',x+w/2+side*w*.36,y+34,19,CREAM)
     }else{
       const hh=h-58
@@ -137,18 +152,26 @@ function wordCard(ui, g, me, local, refresh, x, y, w, h) {
         ui.art('spy',x,y,w,hh,22,.37)
         ui.box(x,y+hh-20,w,22,0,'#5832a8',null)
       }
-      ui.text('轻触查看我的词语',x+w/2,y+h-52,20,CREAM,900,'center')
+      ui.text('按住看词 · 松手盖住',x+w/2,y+h-52,20,CREAM,900,'center')
       ui.text(tip||'别让旁边的朋友看到',x+w/2,y+h-23,13,'#eee1ff',600,'center')
     }
   })
   return y+h+(large?12:15)
 }
 
-function finalCard(ui, g, x, y, w) {
+function finalCard(ui, g, x, y, w,local,refresh) {
   const spiesWin = g.winner === 'spy'
-  const reveal=revealTime(ui,'vote')
-  ui.box(x, y, w, 111, 18, g.voided ? '#e4e4ef' : spiesWin ? '#bbb4ff' : MINT, INK, 2.5, 4)
-  ui.text(g.voided ? '本局作废' : reveal<.5?'身份揭晓中':spiesWin ? '卧底获胜！' : '平民获胜！', x + w / 2, y + 25, 23, INK, 900, 'center')
+  const reveal=local.spyReveal==null?1:unit((ui.now-local.spyReveal)/450)
+  const covered=local.spyReveal>ui.now
+  local.hiddenRoles=reveal<.5
+  if(reveal<1)ui.animating=true
+  if(covered)ui.hit('翻开身份牌',x,y,w,111,()=>{
+    local.spyReveal=ui.now
+    ui.sound?.('flip')
+    refresh()
+  })
+  ui.box(x, y, w, 111, 18, g.voided ? '#e4e4ef' : local.hiddenRoles?YELLOW:spiesWin ? '#bbb4ff' : MINT, INK, 2.5, 4)
+  ui.text(g.voided ? '本局作废' : covered?'点开身份牌！':reveal<.5?'身份揭晓中':spiesWin ? '卧底获胜！' : '平民获胜！', x + w / 2, y + 25, 23, INK, 900, 'center')
   const half = (w - 30) / 2
   for (const [i, label, word] of [[0, '平民词', g.civilianWord], [1, '卧底词', g.spyWord]]) {
     const left = x + 10 + (half + 10) * i
@@ -171,6 +194,12 @@ function finalCard(ui, g, x, y, w) {
   return y + 126
 }
 
+function voteProgress(remaining,meId){
+  const count=remaining.filter(p=>p.voted).length
+  const last=count===remaining.length-1&&remaining.some(p=>p.id===meId&&!p.voted)
+  return last?'投完这票即开票':count+' / '+remaining.length+' 已投票'
+}
+
 function playerStatus(p, g) {
   if (g.phase === 'ended') {
     return (p.role === 'spy' ? '卧底' : '平民') + (p.alive ? ' · 在场' : ' · 已出局')
@@ -190,7 +219,7 @@ function stage(ui,g,meId,a,local,refresh,x,y,w,clock) {
   const vote=g.phase==='vote'
   const seconds=ui.clock?.seconds??Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   const remaining=g.players.filter(p=>p.alive)
-  const progress=vote?remaining.filter(p=>p.voted).length+' / '+remaining.length+' 已投票':g.spyCount+' 名卧底'
+  const progress=vote?voteProgress(remaining,meId):g.spyCount+' 名卧底'
   const phase=vote?'匿名投票':'轮流发言'
   const title='第 '+g.round+' 轮 · '+(g.retry?'无人投票，重投':g.tiebreak?'平票加赛':phase)
   text(title,x+2,y+12,14,INK,800)
@@ -252,7 +281,7 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
     const mine=p.id===meId
     const eligible=canVote&&!mine&&g.candidateIds.includes(p.id)
     const selected=eligible&&local.voteTarget===p.id
-    const winner=g.winnerIds.includes(p.id)
+    const winner=!local.hiddenRoles&&g.winnerIds.includes(p.id)
     const inactive=!p.alive&&g.phase!=='ended'
     const current=g.turnId===p.id
     const color=winner?'#28604d':inactive?'#9894a0':INK
@@ -266,6 +295,8 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
     avatar(p.avatar,cx,cy,size,undefined,p.id)
     ui.ctx.restore()
     ui.seat(p.id,cx,cy,size/2)
+    if(selected)local.spyMark={x:cx,y:cy}
+    if(current)local.speakerSpot={x:cx-size*.37,y:cy-size*.27}
     ballot(ui,p,cx,cy,size)
     if(g.phase==='reveal'&&!mine&&ui.ctx.translate){
       const t=ui.reducedMotion?1:dealAt(ui,p.id,0)
@@ -289,7 +320,7 @@ function participants(ui,g,meId,local,refresh,a,room,x,y,w,canVote,reserve){
       chars.length<=limit?p.name:chars.slice(0,limit-3).join('')+'…'+chars.slice(-2).join('')
     text(label,cx,top+row-(short?30:big?43:36)+(compact?10:0),font,color,800,'center',cell-3)
     const status=selected?'已选中':data?.online===false&&g.phase!=='ended'?'离线':
-      g.phase==='ended'?revealTime(ui,'vote')<.48?'揭晓中':(p.role==='spy'?'卧底':'平民')+(winner?' +1':''):''
+      g.phase==='ended'?local.hiddenRoles?(p.votes??0)+' 票':(p.role==='spy'?'卧底':'平民')+(winner?' +1':''):''
     if(!compact)text(status||playerStatus(p,g),cx,top+row-(short?14:big?21:17),big?13:12,winner?'#007654':eligible?'#6744a9':current?INK:'#69677d',600,'center',cell-2)
     if(eligible)hit('选择'+p.name,left,top,cell,row-5,()=>{
       local.voteTarget=selected?null:p.id
@@ -326,7 +357,7 @@ function practiceStage(ui,g,me,local,a,x,y,w,large,clock,tight) {
   const mine=speaker&&speaker.id===me?.id
   const who=vote?g.players.find(p=>p.id===local.voteTarget):speaker
   const alive=g.players.filter(p=>p.alive)
-  const progress=vote?alive.filter(p=>p.voted).length+' / '+alive.length+' 已投票':g.spyCount+' 名卧底'
+  const progress=vote?voteProgress(alive,me?.id):g.spyCount+' 名卧底'
   const seconds=ui.clock?.seconds??Math.max(0,Math.ceil((g.deadline-ui.now)/1000))
   const h=vote?(large?68:50):tight?80:speaker.bot?(large?145:112):(large?108:87)
   const phase=vote?'匿名投票':'轮流发言'
@@ -389,7 +420,7 @@ function controls(ui,g,me,local,refresh,act,a,x,y,w,tight) {
   privateCard(ui,g,me.id,local,refresh,left,y,width,42,(x,y,peek)=>{
     ui.box(x,y,width,42,13,peek?'#ffdf73':'#eae5f6',null)
     if(peek)wordText(ui,g.word,x+width/2,y+21,18,width-10)
-    else ui.text('查看我的词语',x+width/2,y+21,14,INK,800,'center')
+    else ui.text('按住看词',x+width/2,y+21,14,INK,800,'center')
   })
   if(turn)ui.button(ui.offline?'下一位':'我说完了',x+width+9,y,w-width-9,42,()=>{
     local.peek=false;refresh();act({type:'done'})
@@ -441,6 +472,7 @@ function clueList(ui,g,meId,canVote,local,refresh,a,x,y,w,large,reserve,tight) {
     box(x,y,w,height-6,15,bg,selected?INK:active?'#795ab5':null,1.8)
     avatar(p.avatar,cx,cy,size,undefined,p.id)
     ui.seat(p.id,cx,cy,size/2)
+    if(selected)local.spyMark={x:cx,y:cy}
     ballot(ui,p,cx,cy,size)
     const nameY=live?cy:y+row*.21
     text(p.name,left,nameY,large?15:14,color,800,'left',w-size-123)
@@ -466,6 +498,9 @@ function clueList(ui,g,meId,canVote,local,refresh,a,x,y,w,large,reserve,tight) {
 
 export function spy(ui,g,meId,act,local,refresh,a,room){
   ui.spyFlights=[]
+  const prior=ui.motion?.old
+  ui.ballotTop=prior?.phase==='vote'?Math.max(0,...g.players.map(p=>
+    prior.players?.some(q=>q.id===p.id&&q.alive)?p.votes||0:0)):0
   const x=3,w=ui.width-8
   const me=g.players.find(p=>p.id===meId)
   const canVote=g.phase==='vote'&&me?.alive&&!me.voted
@@ -482,13 +517,17 @@ export function spy(ui,g,meId,act,local,refresh,a,room){
   const remaining=g.phase==='reveal'&&ui.motion?.deal&&!ui.reducedMotion?
     g.players.filter(p=>dealAt(ui,p.id,0)===0).length:0
   if(local.spyPhase!==g.phase||local.spyRound!==g.round||local.spyRetry!==g.retry||local.spyTurn!==g.turnId){
+    local.passFrom=local.spyPhase==='speak'&&g.phase==='speak'&&local.speakerSpot?{...local.speakerSpot,at:ui.now}:null
+    local.speakerSpot=null
+    local.spyReveal=local.spyPhase==='vote'&&g.phase==='ended'&&!ui.reducedMotion&&!g.voided&&ui.ctx.translate?ui.now+1500:null
+    local.hiddenRoles=false
     local.spyPhase=g.phase;local.spyRound=g.round;local.spyRetry=g.retry;local.spyTurn=g.turnId
     local.peek=false;local.readWord=false;local.voteTarget=null;local.spyFlip=null
   }
   if(!canVote)local.voteTarget=null
   let y=5
   if(g.phase==='ended'){
-    y=finalCard(ui,g,x,y,w)
+    y=finalCard(ui,g,x,y,w,local,refresh)
     ui.text(g.message,x+w/2,y+9,14,INK,700,'center',w)
     y+=32
   }else if(g.phase==='reveal'){
@@ -551,6 +590,7 @@ export function spy(ui,g,meId,act,local,refresh,a,room){
     if(!beforeList)y=timer(y)
     ui.button(target?'确认投给 '+target.name:'请先选择玩家',x,y+6,w,46,()=>{
       if(!target)return
+      if(!ui.reducedMotion&&local.spyMark)local.spyBallot={at:ui.now,to:local.spyMark,x:x+w/2,y:y+29}
       local.peek=false;refresh()
       act({type:'vote',targetId:target.id})
     },YELLOW,{disabled:!target})
@@ -562,6 +602,31 @@ export function spy(ui,g,meId,act,local,refresh,a,room){
     }
   }
   for(const paint of ui.spyFlights)paint()
+  if(local.speakerSpot){
+    const from=local.passFrom,to=local.speakerSpot
+    const t=from&&!ui.reducedMotion?unit((ui.now-from.at)/310):1
+    const mark=t<1?path({...from,w:18,h:18},{...to,w:18,h:18},t):to
+    if(t<1)ui.animating=true
+    ui.dot(mark.x,mark.y,10,YELLOW,INK,1.5)
+    for(let i=-1;i<=1;i++){
+      const h=i?2.5:5,cx=mark.x+4*i
+      ui.line?.([cx,mark.y-h,cx,mark.y+h],INK,2.2)
+    }
+  }
+  const slip=local.spyBallot
+  if(slip){
+    const t=unit((ui.now-slip.at)/305)
+    if(t===1||ui.reducedMotion||!ui.ctx.translate)local.spyBallot=null
+    else{
+      const from={x:slip.x,y:slip.y,w:33,h:24,angle:.16}
+      const to={...slip.to,w:16,h:13,angle:-.17}
+      paintCard(ui,path(from,to,t),(w,h)=>{
+        ui.box(-w/2,-h/2,w,h,3,CREAM,INK,1.3)
+        ui.icon('check',0,0,h*.9,'#5832a8')
+      })
+      ui.animating=true
+    }
+  }
   ui.spyFlights.length=0
   return y
 }

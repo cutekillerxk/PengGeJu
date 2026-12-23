@@ -19,10 +19,42 @@ function table(gameId='poker',phase='flop'){
   return {room,game,players,phones,screen,send,remind,react}
 }
 
+test('开盅互催限双方一次，未开、观众、太早、临近截止及旧回合不可发',()=>{
+  const {game,remind,phones,screen,room}=table('dice','uncup')
+  game.turnId=null
+  game.clockMs=7000
+  game.deadline=9000
+  game.players[0].opened=true
+  const urge=(from,to,at=3600)=>remind(from,at,{targetId:'p'+to})
+  assert.throws(()=>urge(0,1,3000))
+  assert.throws(()=>urge(0,1,8000))
+  assert.throws(()=>urge(1,2))
+  assert.throws(()=>urge(0,3))
+  urge(0,1)
+  assert.deepEqual(phones.map(q=>q.length),[1,1,0,0])
+  assert.deepEqual(screen,[])
+  assert.throws(()=>urge(0,2))
+  game.players[2].opened=true
+  assert.throws(()=>urge(2,1))
+  assert.throws(()=>urge(2,0))
+  room.decision++
+  assert.throws(()=>remind(0,3900,{targetId:'p1',decision:0}))
+  urge(0,1,4200)
+})
+
+test('即时回应只透传开关，不接受自定义消息',()=>{
+  const {react,phones}=table()
+  react(0,'nice',8500,{targetId:'p1',ack:true,praise:'private'})
+  react(1,'nice',9000,{targetId:'p0',ack:'private'})
+  assert.equal(phones[0][0].ack,true)
+  assert.equal(phones[0][1].ack,undefined)
+  assert.ok(!JSON.stringify(phones).includes('private'))
+})
+
 test('手机和服务器只在公开、轮流操作时允许提醒，观战仅可在安全阶段加油',()=>{
   const turns=[['poker','preflop'],['poker','flop'],['poker','turn'],['poker','river'],
     ['ddz','play'],['uno','play'],['fuse','play'],['dice','bid']]
-  const results=[['sketch','result'],['sync','result'],['dice','show']]
+  const results=[['dice','uncup'],['sketch','result'],['sync','result'],['dice','show']]
   const hidden=[['spy','vote'],['spy','speak'],['spy','reveal'],['sketch','choose'],['sketch','draw'],
     ['sync','predict'],['sync','answer'],['fuse','route'],['fuse','rescue'],['uno','color'],['uno','uno'],
     ['uno','drawn'],['uno','penalty'],['poker','ended'],['new','play']]

@@ -56,6 +56,8 @@ async function addPhone(i){
     if(g.phase==='bid'){
       if(g.players.some(p=>'dice' in p)||g.result)errors.push('开盅前泄露骰点或结果')
       if(i===2?'mine' in g:g.mine?.length!==5)errors.push('私骰下发对象错误')
+    }else if(g.phase==='uncup'){
+      if('mine' in g||g.result||g.players.some(p=>!!p.dice!==p.opened))errors.push('逐盅公开范围不正确')
     }else if('mine' in g||g.players.some(p=>p.dice?.length!==5))errors.push('开盅缺失全桌骰点')
   }))
   await openLobby(page,i?url+'/?room='+rooms[0].code:url)
@@ -112,6 +114,24 @@ try{
     await synced(r=>r.game.bid?.count===4&&!r.game.wild)
     if(round===1)await shot(0,'bid')
     await tap(caller,'开盅')
+    await synced(r=>r.game.phase==='uncup')
+    for(const {game} of rooms){
+      assert.equal(game.openCount,cups[caller].filter(v=>v===1).length)
+      assert.equal(game.players.filter(p=>p.opened).length,1)
+      assert.deepEqual(game.players.find(p=>p.opened).dice,cups[caller])
+    }
+    for(const i of [caller,2])assert.equal(await button(i,'开！').count(),0)
+    if(round===1){
+      await shot(responder,'uncup')
+      await tap(caller,'催一催 '+names[responder])
+      await shot(responder,'nudge')
+      const area=await button(responder,'上滑开盅').boundingBox()
+      const mouse=pages[responder].mouse
+      await mouse.move(area.x+area.width/2,area.y+area.height/2)
+      await mouse.down()
+      await mouse.move(area.x+area.width/2,area.y+area.height/2-32,{steps:4})
+      await mouse.up()
+    }else await tap(responder,'开！')
     await synced(r=>r.game.phase===(round===3?'ended':'show'))
     const result=rooms[0].game.result
     const actual=cups.flat().filter(v=>v===1).length
@@ -120,6 +140,7 @@ try{
     points.set(result.winnerId,points.get(result.winnerId)+1)
     points.set(result.loserId,points.get(result.loserId)-1)
     for(const {game} of rooms){
+      assert.ok(!game.expired,'应亲手开盅，不能等到超时代开')
       assert.deepEqual(game.result,result)
       for(const p of game.players){
         assert.deepEqual(p.dice,cups[ids.indexOf(p.id)])
@@ -135,5 +156,5 @@ try{
   assert.equal(rooms[0].players.find(p=>p.id===winner).score,1)
   await shot(0,'scores')
   assert.deepEqual(errors,[])
-  console.log('吹牛骰子通过。两手机和一观战端，拖盅与按住看骰、自动加叫、私骰隔离、三轮开盅、积分与战报。')
+  console.log('吹牛骰子通过。两手机和一观战端，拖盅与按住看骰、自动加叫、私骰隔离、催一催、上滑与点按开盅、积分与战报。')
 }finally{await close()}

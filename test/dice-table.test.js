@@ -72,5 +72,38 @@ test('吹牛骰子 · 叫低点数自动提高颗数，降回上家数量时自�
   assert.ok(![...last.buttons.keys()].some(label=>label.startsWith('叫 ')))
   last.buttons.get('开盅').fn()
   act(game,game.turnId,last.actions[0],4)
+  assert.equal(game.phase,'uncup')
+  const caller=game.bid.id
+  const waiting=render(game,{},caller)
+  waiting.buttons.get('开！').fn()
+  act(game,caller,waiting.actions[0],5)
   assert.equal(game.phase,'show')
+})
+
+test('八人逐盅开，点按和上滑均可，取消与下滑不误开，已开和旁观者只读',()=>{
+  const game=start(8)
+  act(game,game.turnId,{type:'bid',round:1,count:9,face:5},1)
+  const challenger=game.turnId
+  act(game,challenger,{type:'challenge',round:1},2)
+  const {buttons,gestures,actions,height,clock}=render(game,{},game.bid.id)
+  assert.ok(height<=514)
+  const open=buttons.get('开！')
+  assert.ok(open.y>=clock.y+clock.h&&open.y+open.h<=514)
+  const gesture=gestures['上滑开盅']
+  gesture.start(120,250)
+  gesture.move(120,226)
+  gesture.cancel()
+  gesture.start(120,250)
+  gesture.end(120,290)
+  assert.deepEqual(actions,[])
+  gesture.start(120,250)
+  gesture.end(120,226)
+  assert.deepEqual(actions,[{type:'open',round:1}])
+  act(game,game.bid.id,actions[0],3)
+  for(const id of ['guest',challenger,game.bid.id]){
+    const {buttons,labels}=render(game,{},id)
+    assert.ok(!buttons.has('开！')&&!buttons.has('上滑开盅'))
+    assert.ok(labels.includes('已开 2 / 8 盅'))
+    assert.ok(labels.includes('已中 '+game.openCount+' 颗'))
+  }
 })

@@ -1,6 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {publicPlay,recentPlay,liveChange,receiveNudge,reminderTarget,echoPrompt,rememberEcho,canCheer} from '../client/live-interaction.js'
+import {publicPlay,playPraise,recentPlay,liveChange,receiveNudge,reminderTarget,echoPrompt,rememberEcho,canCheer} from '../client/live-interaction.js'
+
+test('快捷回应绑定公开动作和目标，不解析玩家自定义内容',()=>{
+  const play=publicPlay('fuse',{phase:'route',lastEvent:{type:'draw',alarm:true,id:'b',text:'private'}})
+  assert.equal(playPraise(play,'b')[1],'有惊无险！')
+  assert.equal(playPraise(play,'a'),undefined)
+  assert.equal(playPraise(publicPlay('spy',{phase:'vote'}),null),undefined)
+})
+
+test('只在本人仍未开盅时接收同一轮的催促',()=>{
+  const s=phone()
+  s.room.gameId='dice'
+  const g=s.room.game
+  g.phase='uncup'
+  g.players[1].opened=true
+  g.turnId=null
+  const msg={serial:4,decision:7,targetId:'a',id:'b'}
+  assert.equal(receiveNudge(s,msg,now).cups,true)
+  g.players[0].opened=true
+  assert.equal(receiveNudge(s,msg,now),undefined)
+})
 
 const now=60000
 const phone=()=>({

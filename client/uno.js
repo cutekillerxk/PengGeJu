@@ -1,8 +1,8 @@
 import {ink, muted, white, yellow} from './draw.js'
 import {colorAction,colorBadge,reverseFlow} from './fx-color.js'
-import {cardMotion} from './uno-physical.js'
-import {grab,carriedPose} from './hand-drag.js'
-import {selectionLift} from './physical.js'
+import {cardMotion,back} from './uno-physical.js'
+import {grab,carriedPose,pullDeck} from './hand-drag.js'
+import {selectionLift,paintCard} from './physical.js'
 import {cardName, colorName, colors, faceName, pile, swatch} from './uno-cards.js'
 import {arena,clamp,cumulative,danger,faceButton,gold,key,minSurface,mint,paper,rose,sea,signed,status} from './card-table.js'
 
@@ -70,7 +70,7 @@ function arrow(ui,x,y,dir){
   ctx.restore()
 }
 
-function center(ui,g,table,draw,motion){
+function center(ui,g,table,draw,motion,choosing){
   const {x,y,w,h}=table.body
   const {text,ctx,box}=ui
   const cw=clamp(Math.min(w*.385,(h-49)/1.43),41,85)
@@ -91,9 +91,8 @@ function center(ui,g,table,draw,motion){
   const penaltyWave=ui.highlight?.kind==='penalty'&&!ui.reducedMotion?Math.max(0,Math.min(1,(ui.now-ui.skew-ui.highlight.at)/550)):0
   const shake=Math.sin(penaltyWave*7*Math.PI)*(1-penaltyWave)
   ctx.translate(deck.x+shake*3,deck.y);ctx.rotate(deck.angle+shake*.08)
-  pile(ui,-deck.w/2,-deck.h/2,deck.w,deck.h,motion.deckCount)
+  if(!choosing) pile(ui,-deck.w/2,-deck.h/2,deck.w,deck.h,motion.deckCount)
   ctx.restore()
-  if(draw)ui.hit('摸牌堆',left-cw/2-5,cy-ch/2-2,cw+10,ch+9,draw)
   ctx.save()
   ctx.translate(dest.x,dest.y)
   ctx.rotate(-.06)
@@ -111,12 +110,61 @@ function center(ui,g,table,draw,motion){
     text(direction(g),x+8,rowY,12,plum,700,'center')
   }
   if(motion.action?.reverse)box(left-25,labelY-10,50,21,10,paper,null)
-  text('摸牌堆',left,labelY,12,plum,700,'center')
+  text(choosing?'滑动选色':draw?'下拉摸牌':'摸牌堆',left,labelY,12,plum,700,'center')
   const color=card===g.top?g.color:ui.motion?.old?.color
   const label=!card?'翻牌中':isEnd&&card===g.top?'最后一张':wild(card)?colorName(color):cardName(card)
   const bw=clamp(cw+4,60,76)
   box(right-bw/2,labelY-10,bw,21,11,isEnd?white:swatch[color]||white,null)
   text(label,right,labelY,12,ink,800,'center',bw-4)
+}
+
+// A second, direct way to choose the wild colour. The existing named
+// buttons remain accessible on every display, including the smallest phones.
+function wheel(ui,state,palette,refresh){
+  const {x,y,w,h}=ui.cardOrigin
+  const r=clamp(Math.min(w*.57,h*.47),28,46)
+  if(!ui.drag)return
+  const {ctx}=ui
+  const point=(px,py)=>{
+    const d=Math.hypot(px-x,py-y)
+    if(d<r*.3||d>r+30)return -1
+    return (Math.floor(Math.atan2(py-y,px-x)*2/Math.PI)+4)%4
+  }
+  const move=(px,py)=>{
+    const i=point(px,py)
+    if(i===state.wheel)return
+    if(i>=0)ui.sound?.('slide')
+    state.wheel=i
+    refresh()
+  }
+  ui.drag('滑动选色',x-r,y-r,r*2,r*2,{
+    start:move,move,
+    cancel(){state.wheel=null;refresh()},
+    end(px,py){
+      state.wheel=null
+      palette[point(px,py)]?.fn()
+      refresh()
+    }
+  })
+  ui.dot(x,y+2,r+3,plum)
+  ui.dot(x,y,r+2,ink)
+  for(const [i,item] of palette.entries()){
+    const start=i*Math.PI/2,mid=start+Math.PI/4
+    const active=state.wheel===i,outer=r+(active?4:0)
+    ctx.beginPath()
+    ctx.moveTo(x,y)
+    ctx.arc(x,y,outer,start,start+Math.PI/2)
+    ctx.closePath()
+    ctx.fillStyle=item.fill
+    ctx.fill()
+    ctx.strokeStyle=active?white:ink
+    ctx.lineWidth=2
+    ctx.stroke()
+    ui.text(item.label[0],x+Math.cos(mid)*outer*.68,y+Math.sin(mid)*outer*.68,
+      active?16:13,ink,900,'center')
+  }
+  ui.dot(x,y,r*.31,ink)
+  ui.icon('spark',x,y,r*.39,white)
 }
 
 function effect(g,c,n){
@@ -407,7 +455,7 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
     Math.min(440,Math.floor(H*.51),remaining-reserved)
   const table=arena(ui,g,meId,a,room,y,target)
   for(const s of table.seats)seat(ui,g,s,p.swap,motion)
-  center(ui,g,table,draw,motion)
+  center(ui,g,table,draw,motion,p.palette&&ui.drag)
   y=table.bottom+3
   if(me){
     const toggle=()=>{local.hideUno=!hidden;refresh()}
@@ -416,5 +464,8 @@ export function uno(ui,g,meId,act,local,refresh,a,room) {
     if(!ended&&(clockH||p.actions.length||p.notes.length||p.palette))y=decisions(ui,p,y,compact,clockH)
   }
   motion.finish()
+  const pull=draw&&pullDeck(ui,state,'摸牌堆',ui.cardOrigin,draw,refresh)
+  if(pull)paintCard(ui,pull,(w,h)=>back(ui,w,h))
+  if(p.palette)wheel(ui,state,p.palette,refresh)
   return y
 }

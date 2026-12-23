@@ -508,6 +508,7 @@ function tableau(ui,g,d,meId,selected,combo,a) {
     if (!g.hand.length) hint = ''
     if (g.forced && g.players.every(p=>p.count===(p.id===g.landlordId?20:17))) hint = g.lastAction.label
     if (selected) hint = combo?.label || '牌型不成立'
+    if(myTurn&&!bid&&combo&&lane>145)hint+=' · 上滑出牌'
     if (bid) {
       hint = g.redeals&&!g.highBid ? '无人叫分，已重新发牌' : ''
       if (myTurn&&d.clockH) message = g.highBid ? '叫更高分或不叫' : '最高分当地主'
@@ -560,7 +561,7 @@ function tableau(ui,g,d,meId,selected,combo,a) {
       slot?slot.gap+(gap-slot.gap)*t:Math.min(gap,pose.w),slot&&slot.stacked&&t<.5))
   })
   const source = names(lead.id)+' · '+lead.label+(bomb?' ×2':'')
-  const status = selected ? replyStatus(combo,lead) : myTurn && !g.hints.length ? '没有更大的牌' : ''
+  const status = selected ? replyStatus(combo,lead)+(myTurn&&beats(combo,lead)&&free>=188&&lane>158?' · 上滑出牌':'') : myTurn && !g.hints.length ? '没有更大的牌' : ''
   const from = g.players[side]
   if(sidebar){
     const tx=mid-lane/2+sidebar/2
@@ -647,7 +648,7 @@ function controls(ui,g,d,meId,seconds,send,selected,combo,local,refresh) {
   })
 }
 
-function hand(ui, g, d, local, refresh) {
+function hand(ui, g, d, local, refresh, play) {
   const { width:w, hit, text } = ui
   const { split, handTop, cw, ch, lift, rowStep } = d
   const cards = g.hand
@@ -678,7 +679,8 @@ function hand(ui, g, d, local, refresh) {
   }
   // Anchor every gesture to its initial hit rectangles. Cards rise while the
   // finger moves; passing back over a range restores the original selection.
-  let anchor, before, add, downX, downY, lastColumn
+  let anchor, before, add, downX, downY, lastColumn, canThrow
+  const dragKey=g.seq+'@'+g.turnId
   const choose = (from,to,base,set) => {
     const picked = new Set(base)
     for(let j=Math.min(from,to);j<=Math.max(from,to);j++){
@@ -692,6 +694,19 @@ function hand(ui, g, d, local, refresh) {
   }
   const move = (x,y) => {
     if(anchor == null)return
+    const up=downY-y
+    if(!local.throwDdz&&Math.abs(x-downX)>Math.max(12,up))canThrow=false
+    // A vertical gesture has to leave both rows. A horizontal sweep or a
+    // cross-row selection must never commit a play, even on a turn change.
+    if(canThrow&&(local.throwDdz||up>18&&y<handTop-lift)){
+      const armed=up>=48&&y<handTop-lift-12&&y>=0&&x>=0&&x<=w
+      if(armed&&!local.throwDdz?.armed)ui.sound?.('lift')
+      local.throwDdz={x,y:cx(y-18,34+ch/2,d.controlTop-d.clockH-ch/2-12),armed,key:dragKey}
+      local.selected=before
+      local.dragLift=0
+      refresh()
+      return
+    }
     if (Math.abs(x-downX)<5 && Math.abs(y-downY)<5) return choose(anchor,anchor,before,add)
     const lower = split && (Math.abs(y-downY)<rowStep*.38 ? anchor>=boundary : y>=handTop+rowStep-lift/2)
     const shift = lower ? boundary : 0
@@ -705,12 +720,14 @@ function hand(ui, g, d, local, refresh) {
   }
   if(!ui.motion?.deal)ui.drag('滑动选牌',start,handTop-lift,w-2*start,ch+rowStep+lift,{
     // The coordinates are valid until this hand, its order or layout changes.
-    // Finishing the gesture only selects cards. The current turn checks them.
+    // Only a preselected legal play can be thrown on the original turn.
     continues(next) {
+      if(canThrow&&(g.seq!==next.seq||g.turnId!==next.turnId))return false
       return g.phase==='play' && next.phase==='play' && g.handNumber===next.handNumber &&
         cards.length===next.hand.length && cards.every((c,i)=>c.id===next.hand[i].id)
     },
     start(x,y) {
+      local.throwDdz=null
       before=local.selected.slice()
       downX=x
       downY=y
@@ -721,16 +738,27 @@ function hand(ui, g, d, local, refresh) {
         const top=p.y-(raised?lift:0)
         if(x<p.x||x>p.x+cw||y<top||y>top+ch) continue
         lastColumn=anchor=i
+        canThrow=raised&&!!play
         ui.sound?.(raised?'drop':'lift')
         add=!raised
-        choose(i,i,before,add)
+        if(!canThrow)choose(i,i,before,add)
         return
       }
     },
     move,
     silent:true,
-    end(x,y) { move(x,y);anchor=null;local.dragLift=0 },
-    cancel() { if(anchor!=null){ local.dragLift=0;local.selected=before; anchor=null; refresh() } }
+    end(x,y) {
+      move(x,y)
+      const thrown=local.throwDdz
+      local.throwDdz=null
+      anchor=null
+      local.dragLift=0
+      if(thrown?.armed&&thrown.key===dragKey&&canThrow&&!local.hideDdz){
+        local.throwDdz={...thrown,released:ui.now}
+        play()
+      }
+    },
+    cancel() { local.throwDdz=null; if(anchor!=null){ local.dragLift=0;local.selected=before; anchor=null; refresh() } }
   })
   const m=ui.motion
   // Save the *painted* location, including selection lift, for the next play.
@@ -754,6 +782,16 @@ function hand(ui, g, d, local, refresh) {
     const prior=m?.oldSlots.get(value.id)
     const f=prior&&m.old.hand.length!==total?cx((m.elapsed-55)/285,0,1):1
     const slot=f===1?to:slide(prior,to,f)
+    if(raised&&local.throwDdz?.key===dragKey){
+      const index=cards.slice(0,i).filter(v=>local.selected.includes(v.id)).length
+      const span=Math.min(cw*.64,(w-cw-22)/Math.max(1,local.selected.length-1))
+      const offset=span*(local.selected.length-1)/2
+      const x=cx(local.throwDdz.x,offset+cw/2+5,w-offset-cw/2-5)
+      const pos={x:x-offset+index*span,y:local.throwDdz.y,w:cw,h:ch}
+      ui.slots?.set(value.id,{...pos,gap:span})
+      d.air.push(()=>movingCard(ui,pos,value,1,span))
+      return
+    }
     const left=slot.x-slot.w/2,top=slot.y-slot.h/2
     const gap=f===1?p.width:prior.gap+(p.width-prior.gap)*f
     ui.slots?.set(value.id,{...slot,gap,stacked:split})
@@ -769,7 +807,21 @@ function hand(ui, g, d, local, refresh) {
     p.available=true
     hit('选牌 '+title(value)+' #'+(i+1),left,top,p.width,p.height,
       ()=>choose(i,i,local.selected,!raised))
+    if(local.bottomUntil>ui.now&&g.bottom.some(v=>v.id===value.id)){
+      ui.box(left,top,p.width,5,2,gold,null)
+      ui.icon('spark',left+p.width/2,top-6,13,gold)
+    }
   })
+  if(local.throwDdz?.key===dragKey){
+    if(local.throwDdz.released!=null){ui.animating=true;return}
+    const {y:cy,armed}=local.throwDdz
+    const y=Math.max(18,cy-ch/2-19)
+    const x=cx(local.throwDdz.x,63,w-63)
+    d.air.push(()=>{
+      ui.box(x-58,y-13,116,26,13,armed?gold:paper,ink,1)
+      text(armed?'松手出牌':'继续上滑出牌',x,y,14,dark,900,'center')
+    })
+  }
 }
 
 function finalCards(g,p) {
@@ -941,6 +993,8 @@ export function ddz(ui,g,meId,act,local,refresh,a,room) {
     local.hint=0
     local.ddzSeq=g.seq
   }
+  const thrown=local.throwDdz
+  if(thrown&&(thrown.key!==g.seq+'@'+g.turnId||local.hideDdz||ui.now-thrown.released>500))local.throwDdz=null
   const send = action => {
     if(action.type!=='play')local.selected=[]
     act({...action,seq:g.seq})
@@ -953,7 +1007,7 @@ export function ddz(ui,g,meId,act,local,refresh,a,room) {
   opponent(ui,g.players[(seat+2)%3],-1,d,g,a,room,seconds,me)
   opponent(ui,g.players[(seat+1)%3],1,d,g,a,room,seconds,me)
   if(!me)opponent(ui,g.players[0],-1,{...d,oppY:h-oppH-42},g,a,room,seconds)
-  tableau(ui,g,d,meId,!local.hideDdz && selected.length,combo,a)
+  if(!local.throwDdz||g.lead)tableau(ui,g,d,meId,!local.hideDdz && !local.throwDdz && selected.length,combo,a)
   if (me) {
     self(ui,me,d,g,a,room,seconds,local,refresh)
     if(d.clockH){
@@ -962,7 +1016,16 @@ export function ddz(ui,g,meId,act,local,refresh,a,room) {
     }
     const taking=ui.motion?.old&&!ui.motion.old.landlordId&&g.landlordId===meId&&bottomAt(ui,2)<1
     if(!finishing&&!ui.motion?.deal&&!taking)controls(ui,g,d,meId,seconds,send,selected,combo,local,refresh)
-    if(g.hand.length)hand(ui,g,d,local,refresh)
+    if(!finishing&&!local.hideDdz&&g.landlordId===meId&&g.hand.some(c=>g.bottom.some(b=>b.id===c.id))){
+      const [left,,right]=d.bottom
+      ui.hit('定位底牌',left.x-left.w/2,left.y-left.h/2,right.x-left.x+left.w,left.h,()=>{
+        local.bottomUntil=ui.now+1900
+        ui.sound?.('ready')
+        refresh()
+      })
+    }
+    const legal=!finishing&&!taking&&g.phase==='play'&&g.turnId===meId&&beats(combo,g.lead)
+    if(g.hand.length)hand(ui,g,d,local,refresh,legal?()=>send({type:'play',ids:selected.map(c=>c.id)}):null)
   } else {
     ui.text('观战中',ui.width/2,h-37,16,paper,700,'center')
   }

@@ -1,4 +1,5 @@
 import { classify } from './games/ddz-combo.js'
+import { badges } from './games/sketch-signals.js'
 
 // Build captions from public outcomes only. Never forward an engine object,
 // a free-form event message, a prompt, or anything from the account journal.
@@ -138,6 +139,12 @@ export function selectMoments(hand, g, players) {
       break
     }
     case 'sketch': {
+      if(g.featured){
+        const {artist,round,votes,badges:counts}=g.featured
+        const author=hand.seats.get(artist)
+        const award=counts.filter(n=>n===Math.max(...counts)).length>1?'人气作品':badges[counts.indexOf(Math.max(...counts))]
+        if(author)offer(72,'artist',award,author.name+' 的第 '+round+' 题作品收获 '+votes+' 枚徽章',author)
+      }
       const artists=[...hand.seats.values()].filter(p=>p.honors.has('一画就懂'))
       if(artists.length)offer(68,'artist','一画就懂',artists[0].name+' 画的这一题，大家都猜中了',artists[0])
       else offer(44,'sketch','画猜接力','全桌累计猜中 '+g.players.reduce((n,p)=>n+p.hits,0)+' 人次')

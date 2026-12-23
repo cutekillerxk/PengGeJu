@@ -18,6 +18,9 @@ export function probability(g, count, face) {
 }
 
 export function diceAction(g, id) {
+  if (g.phase === 'uncup' && g.players.some(p => p.id === id && !p.opened)) {
+    return {type:'open',round:g.round}
+  }
   if (g.phase !== 'bid' || g.turnId !== id || !g.mine) return null
   const random = () => randomInt(1000)/1000
   const {round,bid} = g

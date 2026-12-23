@@ -126,8 +126,8 @@ export function create(players, options = {}, now = Date.now()) {
     turnId: null, deadline: null, board: [], deck: shuffle(),
     currentBet: bigBlind, lastRaise: bigBlind, raiseCount: 0, lastRaiserId: null,
     pot: 0, winners: [], showdown: false, log: [],
-    players: players.map(({ id, name, avatar, stack = START }) => ({
-      id, name, avatar, cards: [], shownCard: null, stack, startStack: stack, bet: 0, total: 0, shoved: false,
+    players: players.map(({ id, name, avatar, bot, stack = START }) => ({
+      id, name, avatar, bot:!!bot, cards: [], shownCard: null, stack, startStack: stack, bet: 0, total: 0, shoved: false,
       folded: false, allIn: false, actedAt: null, lastAction: '', won: 0
     }))
   }
@@ -230,7 +230,52 @@ function finish(s, live) {
   }
 }
 
-// Advance through streets immediately when only all-in players remain.
+function dealStreet(s, next) {
+  s.deck.pop() // Burn before each street.
+  const count = next === 1 ? 3 : 1
+  for (let i = 0; i < count; i++) s.board.push(s.deck.pop())
+  note(s, STREET_NAMES[next] + '，底池 ' + s.pot + ' 分')
+}
+
+// No additional betting, confirmations or bot jobs. The invited seat rotates,
+// but any live player can open a street or finish the entire deal immediately.
+function invite(s, live, after, now, first) {
+  const seats = live.filter(p => p.runout && !p.bot)
+  const index = seats.findIndex(p => p.id === after)
+  s.openerId = seats[(index + 1) % seats.length].id
+  s.deadline = now + (s.board.length === 4 ? 1650 : first ? 1450 : 900)
+}
+
+function openStreet(s, playerId, now, all = false) {
+  const live = s.players.filter(p => !p.folded)
+  for (const p of live) p.tabled = true
+  const actor = live.find(p => p.id === playerId)
+  let next = s.board.length === 0 ? 1 : s.board.length - 1
+  const text = all ? '一键开完' : '开了' + STREET_NAMES[next]
+  s.lastEvent = actor ? { id: actor.id, type: all ? 'fastRunout' : 'runout', text } : null
+  if (actor) note(s, actor.name + ' ' + text)
+  do {
+    dealStreet(s, next++)
+  } while (all && s.board.length < 5)
+  if (s.board.length === 5) return finish(s, live)
+  invite(s, live, playerId ?? s.openerId, now, false)
+}
+
+function runout(s, playerId, action, now) {
+  const p = s.players.find(p => p.id === playerId)
+  if (!p || p.folded) throw Error('只有在局玩家可以开牌')
+  if (action?.type === 'tableCards') {
+    if (p.tabled) throw Error('已摊牌')
+    p.tabled = true
+    s.lastEvent = { id: playerId, type: 'tableCards', text: '摊开了底牌' }
+    note(s, p.name + ' 摊开了底牌')
+    return
+  }
+  if (action?.type === 'fastRunout') return openStreet(s, playerId, now, true)
+  if (action?.type !== 'runout' || action.board !== s.board.length) throw Error('请按当前牌面开牌')
+  openStreet(s, playerId, now)
+}
+
 function advance(s, after, now) {
   while (true) {
     const live = s.players.filter(p => !p.folded)
@@ -262,10 +307,15 @@ function advance(s, after, now) {
       p.actedAt = null
       if (!p.folded && !p.allIn) p.lastAction = ''
     }
-    s.deck.pop() // Burn before each street.
-    const count = next === 1 ? 3 : 1
-    for (let i = 0; i < count; i++) s.board.push(s.deck.pop())
-    note(s, STREET_NAMES[next] + '，底池 ' + s.pot + ' 分')
+    // Legacy clients and unattended tables keep the immediate settlement.
+    if (active.length <= 1 && live.some(p => p.runout && !p.bot)) {
+      s.phase = 'runout'
+      s.turnId = null
+      for (const p of live) p.tabled = p.bot
+      invite(s, live, null, now, true)
+      return
+    }
+    dealStreet(s, next)
     after = s.players.findIndex(p => p.id === s.dealerId)
   }
 }
@@ -319,6 +369,7 @@ function move(s, playerId, action, now, automatic) {
     default:
       throw new Error('无效的操作')
   }
+  if (action.runout === true) p.runout = true
   p.actedAt = s.currentBet
   p.lastAction = (automatic ? '超时' : '') + label
   s.lastEvent = { id: p.id, type: action.type, text: p.lastAction }
@@ -329,6 +380,7 @@ function move(s, playerId, action, now, automatic) {
 export function act(s, playerId, action, now = Date.now()) {
   if (s.phase === 'ended') throw new Error('本局已结束')
   if (now >= s.deadline) throw new Error('本次操作已超时')
+  if (s.phase === 'runout') return runout(s, playerId, action, now)
   move(s, playerId, action, now, false)
 }
 
@@ -344,6 +396,13 @@ export function showCard(s, playerId, index) {
 
 export function tick(s, now = Date.now()) {
   if (s.phase === 'ended' || now < s.deadline) return false
+  if (s.phase === 'runout') {
+    // Catch up in a single tick after a delayed timer. Never extend the
+    // reveal window just because a participant disconnected or did nothing.
+    do openStreet(s, null, s.deadline)
+    while (s.phase === 'runout' && now >= s.deadline)
+    return true
+  }
   const p = s.players.find(player => player.id === s.turnId)
   move(s, s.turnId, { type: p.bet === s.currentBet ? 'check' : 'fold' }, now, true)
   return true
@@ -359,6 +418,7 @@ export function view(s, playerId) {
     sum + (p === current ? cap : Math.min(cap, p.total)), 0) : null
   return {
     phase: s.phase, deadline: s.deadline, turnId: s.turnId, handNumber: s.handNumber, botLevel: s.botLevel,
+    ...(s.phase === 'runout' ? { openerId: s.openerId } : {}),
     lastEvent: s.lastEvent ? { ...s.lastEvent } : null,
     dealerId: s.dealerId, smallBlindId: s.smallBlindId, bigBlindId: s.bigBlindId,
     smallBlind: s.smallBlind ?? 10, bigBlind: s.bigBlind ?? 20, pot: s.pot, currentBet: s.currentBet,
@@ -366,10 +426,12 @@ export function view(s, playerId) {
     board: [...s.board], log: [...s.log], winners: s.winners.map(w => ({ ...w })),
     legal, contestablePot,
     players: s.players.map(p => {
-      const visible = p.id === playerId || (s.showdown && !p.folded)
+      const tabled = s.phase === 'runout' && !p.folded && !!p.tabled
+      const visible = p.id === playerId || tabled || (s.showdown && !p.folded)
       return {
         id: p.id, name: p.name, avatar: p.avatar, stack: p.stack, startStack: p.startStack, bet: p.bet,
         total: p.total, folded: p.folded, allIn: p.allIn,
+        ...(s.phase === 'runout' ? { tabled } : {}),
         cards: visible ? [...p.cards] : [], shownCard: p.shownCard ?? null, lastAction: p.lastAction, won: p.won,
         ...(s.showdown && !p.folded && p.won && p.winningMask ? { winningMask: p.winningMask } : {}),
         handName: visible && s.board.length >= 3 ? evaluate([...p.cards, ...s.board]).handName : ''

@@ -94,6 +94,7 @@ function decide(gameId,g,id) {
     return
   }
   if(gameId==='dice'){
+    if(g.phase==='uncup'&&!g.players.find(p=>p.id===id).opened)return {type:'open',round:g.round}
     if(g.turnId===id)return g.bid?{type:'challenge',round:g.round}:{type:'bid',face:2,count:5,round:g.round}
     return
   }
@@ -150,8 +151,7 @@ for (const [gameId,size] of Object.entries({spy:5,ddz:3,poker:6,uno:4,fuse:4,syn
     for (let tick=0;p.room.game.phase!=='ended';tick++) {
       assert.ok(tick<4000,'机器人或牌局长时间未结束')
       const g=p.room.game
-      // The 8s public reveal ends automatically before the new opener.
-      if(gameId!=='dice'||g.bid)assert.ok(!g.expired,'本局不依赖超时自动代打')
+      assert.ok(!g.expired,'本局不依赖超时自动代打')
       for (const player of g.players.filter(v=>v.id!==p.id)) {
         assert.ok(!player.hand && !player.cards?.length && !player.role)
       }

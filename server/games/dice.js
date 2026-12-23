@@ -3,7 +3,8 @@ import { requireValid } from '../room-protocol.js'
 import { perCup, minimum, diceTotal, matches } from './dice-rules.js'
 
 const bidMs = 20000
-const showMs = 8000
+const uncupMs = 7000
+const showMs = 950
 
 function shake(g, now) {
   if (g.round) {
@@ -20,12 +21,15 @@ function shake(g, now) {
   for (const player of g.players) {
     player.dice = Array.from({length:perCup}, () => randomInt(1,7))
     player.lastBid = null
+    player.opened = false
   }
   g.turnId = g.players[g.opener].id
   g.phase = 'bid'
   g.deadline = now + bidMs
   g.wild = true
   g.bid = g.result = null
+  g.openCount = 0
+  g.challengerId = null
 }
 
 export function create(roster, {botLevel} = {}, now = Date.now()) {
@@ -36,11 +40,25 @@ export function create(roster, {botLevel} = {}, now = Date.now()) {
   return g
 }
 
-function open(g, now) {
-  const {id,count,face} = g.bid
-  const challengerId = g.turnId
-  const actual = g.players.reduce((n,p) =>
-    n + p.dice.filter(value => matches(value, face, g.wild)).length, 0)
+function uncover(g, player) {
+  player.opened = true
+  g.openCount += player.dice.filter(v => matches(v,g.bid.face,g.wild)).length
+}
+
+function challenge(g, now) {
+  // Challenging is also the challenger's reveal. Every other seat acts
+  // independently against one fixed deadline, including on reconnect.
+  g.phase = 'uncup'
+  g.challengerId = g.turnId
+  g.turnId = null
+  g.openCount = 0
+  g.deadline = now + uncupMs
+  uncover(g, g.players.find(p => p.id === g.challengerId))
+}
+
+function score(g, now) {
+  const {id,count} = g.bid
+  const {challengerId,openCount:actual} = g
   const winnerId = actual >= count ? id : challengerId
   const loserId = winnerId === id ? challengerId : id
   g.result = {actual, challengerId, winnerId, loserId}
@@ -49,10 +67,9 @@ function open(g, now) {
     if (p.id === winnerId) p.points++
     if (p.id === loserId) p.points--
   }
-  g.turnId = null
   if (g.round < g.total) {
     g.phase = 'show'
-    g.deadline = now + showMs
+    g.deadline = Math.min(now,g.deadline) + showMs
   } else {
     g.phase = 'ended'
     g.deadline = null
@@ -76,11 +93,18 @@ function bid(g, count, face, now) {
 }
 
 export function act(g, id, action, now = Date.now()) {
-  requireValid(g.phase === 'bid' && id === g.turnId && now < g.deadline, '当前不能操作')
   requireValid(action?.round === g.round, '本轮已结束')
+  if (g.phase === 'uncup') {
+    const player = g.players.find(p => p.id === id)
+    requireValid(player && !player.opened && action.type === 'open' && now < g.deadline, '当前不能开盅')
+    uncover(g, player)
+    if (g.players.every(p => p.opened)) score(g, now)
+    return
+  }
+  requireValid(g.phase === 'bid' && id === g.turnId && now < g.deadline, '当前不能操作')
   if (action.type === 'challenge') {
     requireValid(g.bid, '还没有人起叫')
-    open(g, now)
+    challenge(g, now)
   } else {
     requireValid(action.type === 'bid', '请选择加叫或开盅')
     bid(g, action.count, action.face, now)
@@ -90,7 +114,10 @@ export function act(g, id, action, now = Date.now()) {
 export function tick(g, now = Date.now()) {
   if (g.phase === 'ended' || now < g.deadline) return false
   if (g.phase === 'show') shake(g, now)
-  else if (g.bid) open(g, now)
+  else if (g.phase === 'uncup') {
+    for (const p of g.players) if (!p.opened) uncover(g, p)
+    score(g, now)
+  } else if (g.bid) challenge(g, now)
   else bid(g, minimum(g,2), randomInt(2,7), now)
   return true
 }
@@ -98,11 +125,14 @@ export function tick(g, now = Date.now()) {
 export function view(g, id) {
   const {phase, round, total, turnId, deadline, wild, bid, result, botLevel} = g
   const mine = g.players.find(p => p.id === id)
-  const players = g.players.map(({id,name,avatar,bot,points,lastBid,dice}) => ({
+  const opening = phase === 'uncup'
+  const players = g.players.map(({id,name,avatar,bot,points,lastBid,dice,opened}) => ({
     id,name,avatar,bot,points,lastBid:lastBid && {...lastBid},
-    ...(result ? {dice:[...dice]} : {})
+    ...(opening ? {opened:!!opened} : {}),
+    ...(result || (opening && opened) ? {dice:[...dice]} : {})
   }))
   return {phase, round, total, turnId, deadline, wild, botLevel, players,
     bid:bid && {...bid}, result:result && {...result}, winnerIds:[...g.winnerIds],
-    ...(!result && mine ? {mine:[...mine.dice]} : {})}
+    ...(opening ? {openCount:g.openCount,challengerId:g.challengerId} : {}),
+    ...(phase === 'bid' && mine ? {mine:[...mine.dice]} : {})}
 }
